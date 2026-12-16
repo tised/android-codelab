@@ -33,6 +33,8 @@ internal class CreateMemo : AppCompatActivity() {
     private var mapState: Bundle? = null
     private var initialCenterAttempted = false
     private var locationRequest: Job? = null
+    private var mapReady = false
+    private var initialLocationPending = false
     private val app get() = application as App
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -89,7 +91,9 @@ internal class CreateMemo : AppCompatActivity() {
     private fun updateMapPermission() {
         val content = binding.contentCreateMemo
         val granted = app.capabilities.hasPreciseLocation()
-        content.memoMap.visibility = if (granted) View.VISIBLE else View.GONE
+        val shouldLocate = granted && !initialCenterAttempted && model.location == null
+        if (shouldLocate) initialLocationPending = true
+        content.memoMapFrame.visibility = if (granted) View.VISIBLE else View.GONE
         content.mapPermissionMessage.visibility = if (granted) View.GONE else View.VISIBLE
         content.fixMapPermission.visibility = if (granted) View.GONE else View.VISIBLE
         content.locationStatus.visibility = if (granted) View.VISIBLE else View.GONE
@@ -98,27 +102,37 @@ internal class CreateMemo : AppCompatActivity() {
         if (!granted) {
             if (locationRequest?.isActive == true) initialCenterAttempted = false
             locationRequest?.cancel()
+            initialLocationPending = false
+            updateMapLoading()
             return
         }
+        updateMapLoading()
         if (map == null) {
             map = MapLibreMemoMapController(content.memoMap, this, editable = true,
                 onLocationSelected = {
                     locationRequest?.cancel()
                     initialCenterAttempted = true
                     model.location = it
-                    content.locationStatus.error = null
                     renderLocation(fit = true)
                 },
                 onInteraction = {
                     locationRequest?.cancel()
                     initialCenterAttempted = true
                 },
-                onError = { Snackbar.make(binding.root, R.string.map_load_error, Snackbar.LENGTH_LONG).show() })
+                onReady = {
+                    mapReady = true
+                    updateMapLoading()
+                },
+                onError = {
+                    mapReady = true
+                    updateMapLoading()
+                    Snackbar.make(binding.root, R.string.map_load_error, Snackbar.LENGTH_LONG).show()
+                })
             map?.onCreate(mapState)
             mapState = null
             renderLocation()
         }
-        if (!initialCenterAttempted && model.location == null) {
+        if (shouldLocate) {
             initialCenterAttempted = true
             locationRequest = lifecycleScope.launch {
                 val location = try {
@@ -136,8 +150,22 @@ internal class CreateMemo : AppCompatActivity() {
                 } else {
                     map?.centerOn(location)
                 }
+                initialLocationPending = false
+                updateMapLoading()
             }
         }
+    }
+
+    private fun updateMapLoading() {
+        val content = binding.contentCreateMemo
+        val granted = app.capabilities.hasPreciseLocation()
+        val loading = granted && (!mapReady || initialLocationPending)
+        content.memoMap.visibility = when {
+            !granted -> View.GONE
+            loading -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+        content.mapLoading.visibility = if (loading) View.VISIBLE else View.GONE
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -156,7 +184,9 @@ internal class CreateMemo : AppCompatActivity() {
         val content = binding.contentCreateMemo
         content.memoTitleContainer.error = if (model.title.isBlank()) getString(R.string.memo_title_empty_error) else null
         content.memoDescriptionContainer.error = if (model.description.isBlank()) getString(R.string.memo_text_empty_error) else null
-        content.locationStatus.error = if (model.location == null) getString(R.string.memo_location_required) else null
+        if (model.location == null) {
+            Snackbar.make(binding.root, R.string.memo_location_required, Snackbar.LENGTH_LONG).show()
+        }
         if (model.isMemoValid()) model.requestSave(app.capabilities.missingReason() == null)
         return true
     }

@@ -123,6 +123,7 @@ internal class ViewMemo : AppCompatActivity() {
             getString(R.string.location_coordinates, it.latitude, it.longitude)
         } ?: getString(R.string.reminder_no_location)
         content.memoMap.visibility = if (memo.location == null) View.GONE else View.VISIBLE
+        content.memoMapFrame.visibility = if (memo.location == null) View.GONE else View.VISIBLE
         content.radiusLabel.text = getString(R.string.radius_meters, memo.radiusMeters)
         map.show(memo.location, memo.radiusMeters, fit = !fitted)
         fitted = true

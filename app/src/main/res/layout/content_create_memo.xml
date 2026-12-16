@@ -47,10 +47,24 @@
             android:text="@string/memo_choose_location" />
 
         <FrameLayout
-            android:id="@+id/memo_map"
+            android:id="@+id/memo_map_frame"
             android:layout_width="match_parent"
             android:layout_height="280dp"
-            android:layout_marginTop="8dp" />
+            android:layout_marginTop="8dp">
+
+            <FrameLayout
+                android:id="@+id/memo_map"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <ProgressBar
+                android:id="@+id/map_loading"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:contentDescription="@string/map_loading"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <TextView
             android:id="@+id/map_permission_message"

@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.core.view.doOnLayout
 import com.sap.codelab.R
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -19,6 +20,7 @@ import org.json.JSONObject
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
@@ -28,8 +30,6 @@ import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.PropertyFactory.*
 import org.maplibre.android.style.sources.GeoJsonSource
 import java.io.File
-import kotlin.math.cos
-import kotlin.math.ln
 import kotlin.math.min
 
 internal class MapLibreMemoMapController(
@@ -38,6 +38,7 @@ internal class MapLibreMemoMapController(
     private val editable: Boolean,
     private val onLocationSelected: (MemoLocation) -> Unit = {},
     private val onInteraction: () -> Unit = {},
+    private val onReady: () -> Unit = {},
     private val onError: () -> Unit
 ) : MemoMapController, DefaultLifecycleObserver {
     private lateinit var view: MapView
@@ -91,6 +92,7 @@ internal class MapLibreMemoMapController(
                     circleStrokeWidth(2f), circleStrokeColor(Color.WHITE)
                 ))
                 show(location, radius, fit = location != null)
+                view.doOnLayout { if (style != null) onReady() }
             }
             if (state == null && location == null) {
                 loadedMap.cameraPosition = CameraPosition.Builder().target(LatLng(0.0, 0.0)).zoom(1.0).build()
@@ -109,7 +111,7 @@ internal class MapLibreMemoMapController(
         val loadedMap = map ?: return
         pendingCenter = null
         loadedMap.cameraPosition = CameraPosition.Builder()
-            .target(LatLng(location.latitude.coerceIn(-85.051128, 85.051128), location.longitude))
+            .target(LatLng(location.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE), location.longitude))
             .zoom(15.0).build()
     }
 
@@ -122,21 +124,26 @@ internal class MapLibreMemoMapController(
             .put("geometry", JSONObject().put("type", "Polygon").put("coordinates",
                 JSONArray().put(JSONArray().apply {
                     geographicCircle(location, radiusMeters).forEach {
-                        put(JSONArray().put(it.longitude).put(it.latitude.coerceIn(-85.051128, 85.051128)))
+                        put(JSONArray().put(longitudeNear(it.longitude, location.longitude))
+                            .put(it.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE)))
                     }
                 }))).toString()
         val point = if (location == null) emptyFeatures() else JSONObject()
             .put("type", "Feature").put("geometry", JSONObject().put("type", "Point")
                 .put("coordinates", JSONArray().put(location.longitude)
-                    .put(location.latitude.coerceIn(-85.051128, 85.051128)))).toString()
+                    .put(location.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE)))).toString()
         currentStyle.getSourceAs<GeoJsonSource>("memo-circle")?.setGeoJson(circle)
         currentStyle.getSourceAs<GeoJsonSource>("memo-point")?.setGeoJson(point)
-        if (fit && location != null) view.post {
-            val lat = location.latitude.coerceIn(-85.051128, 85.051128)
-            val size = min(view.width, view.height).coerceAtLeast(1)
-            val zoom = (ln(156543.03392 * cos(Math.toRadians(lat)) * size /
-                (radiusMeters * 2.8)) / ln(2.0)).coerceIn(1.0, 20.0)
-            map?.cameraPosition = CameraPosition.Builder().target(LatLng(lat, location.longitude)).zoom(zoom).build()
+        if (fit && location != null) view.doOnLayout {
+            if (this.location != location || radius != radiusMeters) return@doOnLayout
+            val points = geographicCircle(location, radiusMeters).map {
+                LatLng(it.latitude.coerceIn(-MAX_MERCATOR_LATITUDE, MAX_MERCATOR_LATITUDE),
+                    longitudeNear(it.longitude, location.longitude))
+            }
+            val bounds = LatLngBounds.Builder().includes(points).build()
+            val padding = (min(view.width, view.height) * 0.1).toInt()
+            map?.getCameraForLatLngBounds(bounds, intArrayOf(padding, padding, padding, padding),
+                0.0, 0.0)?.let { camera -> map?.cameraPosition = camera }
         }
     }
 
@@ -156,6 +163,10 @@ internal class MapLibreMemoMapController(
     }
 
     companion object {
+        private const val MAX_MERCATOR_LATITUDE = 85.051128
+
+        private fun longitudeNear(longitude: Double, center: Double): Double =
+            center + ((longitude - center + 540.0) % 360.0) - 180.0
         private var httpConfigured = false
         @Synchronized
         private fun configureHttp(context: android.content.Context) {
