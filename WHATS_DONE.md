@@ -17,7 +17,8 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   location shows a snackbar and keeps the memo form open.
 - Home shows a persistent location-permission warning only when eligible memos have reminders that
   cannot work without location access. Saving with notifications disabled explicitly explains that
-  alerts cannot appear until notifications are enabled.
+  alerts cannot appear until notifications are enabled. Missing background location is identified
+  separately, with instructions to choose "Allow all the time" in location permissions.
 - Detail shows the saved location/radius read-only. Delete requires confirmation. Completing or
   deleting a memo stops its reminder and removes its posted notification through background cleanup.
 - A reminder fires once per memo, including if already inside when it becomes active. It does not
@@ -27,7 +28,8 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   when delivery, completion, or deletion frees a slot. The overflow snackbar's **Don't show again**
   action persists in SharedPreferences; swiping it away does not suppress future sessions.
 - On Save, missing access produces **Save anyway** / **Fix permissions**. Saving anyway retains an
-  inactive reminder. Fix requests foreground precise location, background location, and notification
+  inactive reminder. The dialog identifies the next issue Fix will address and also warns when
+  notifications are unavailable. Fix requests foreground precise location, background location, and notification
   access as supported by the Android version; previously requested access goes to Settings. Returning
   with all required access completes the pending save automatically. Cancellation retains the draft.
 - Existing memos are preserved. Legacy placeholder coordinates are migrated to an absent location,
