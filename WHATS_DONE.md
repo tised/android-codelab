@@ -10,8 +10,11 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   **Approved extension:** the selected radius controls arrival detection, rather than always using the
   challenge's fixed 200 m.
 - The create map requires precise foreground location. If unavailable, it is replaced by a persistent
-  explanation and a permission action. Once permitted, the map centers on the current location if
-  available; otherwise it remains usable for manual selection. Centering does not select a memo location.
+  explanation and a permission action. Once permitted, a loading indicator is shown while the map and
+  initial location are prepared. The map centers on the current location if available; otherwise it
+  remains usable for manual selection. Centering does not select a memo location.
+- Create and detail fit the selected radius circle within the map viewport. Saving without a selected
+  location shows a snackbar and keeps the memo form open.
 - Home shows a persistent location-permission warning only when eligible memos have reminders that
   cannot work without location access. Saving with notifications disabled explicitly explains that
   alerts cannot appear until notifications are enabled.
