@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.CompoundButton
 import com.sap.codelab.databinding.RecyclerviewMemoBinding
 import com.sap.codelab.model.Memo
-import kotlin.math.max
 
 /**
  * Adapter containing a set of memos.
@@ -31,10 +30,9 @@ internal class MemoAdapter(private val items: MutableList<Memo>,
      * Updates the current list of items to the given list of items.
      */
     fun setItems(newItems: List<Memo>) {
-        val count = itemCount
         items.clear()
         items.addAll(newItems)
-        notifyItemRangeChanged(0, max(count, itemCount))
+        notifyDataSetChanged()
     }
 
     /**
@@ -44,6 +42,6 @@ internal class MemoAdapter(private val items: MutableList<Memo>,
      * @return the view binding.
      */
     private fun newItemViewBinding(parent: ViewGroup): RecyclerviewMemoBinding {
-        return RecyclerviewMemoBinding.inflate(LayoutInflater.from(parent.context))
+        return RecyclerviewMemoBinding.inflate(LayoutInflater.from(parent.context), parent, false)
     }
 }

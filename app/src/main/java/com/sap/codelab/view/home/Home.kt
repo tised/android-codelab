@@ -7,11 +7,19 @@ import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import android.view.Menu
 import android.view.MenuItem
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.coroutineScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.snackbar.Snackbar
 import com.sap.codelab.R
 import com.sap.codelab.utils.extensions.applySystemInsets
+import com.sap.codelab.reminders.MAX_ACTIVE_REMINDERS
+import com.sap.codelab.reminders.ReminderWarningPreferences
+import com.sap.codelab.reminders.ReminderWork
+import com.sap.codelab.reminders.reminderCandidates
+import com.sap.codelab.repository.App
+import com.sap.codelab.view.create.ReminderPermissionController
 import com.sap.codelab.databinding.ActivityHomeBinding
 import com.sap.codelab.model.Memo
 import com.sap.codelab.view.create.CreateMemo
@@ -28,11 +36,10 @@ internal class Home : AppCompatActivity() {
     private lateinit var model: HomeViewModel
     private lateinit var menuItemShowAll: MenuItem
     private lateinit var menuItemShowOpen: MenuItem
-    private val createMemoLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK) {
-            model.refreshMemos()
-        }
-    }
+    private var capacityWarningShown = false
+    private var shownReminderProblem: Int? = null
+    private lateinit var warnings: ReminderWarningPreferences
+    private lateinit var permissions: ReminderPermissionController
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,15 +48,53 @@ internal class Home : AppCompatActivity() {
         binding.root.applySystemInsets()
         setSupportActionBar(binding.toolbar)
         model = ViewModelProvider(this)[HomeViewModel::class.java]
+        warnings = ReminderWarningPreferences(this)
+        capacityWarningShown = savedInstanceState?.getBoolean("capacityWarningShown") ?: false
+        val app = application as App
+        permissions = ReminderPermissionController(this, app.capabilities,
+            onReady = { ReminderWork.enqueue(this) },
+            onIncomplete = {
+                app.capabilities.missingReason()?.let {
+                    Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show()
+                }
+            })
 
         // Setup the adapter and the recycler view
         setupRecyclerView(initializeAdapter())
 
         binding.fab.setOnClickListener {
             // Handles clicks on the FAB button > creates a new Memo
-            createMemoLauncher.launch(Intent(this@Home, CreateMemo::class.java))
+            startActivity(Intent(this@Home, CreateMemo::class.java))
         }
-        model.loadOpenMemos()
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    model.allMemos.collect {
+                        val pending = (reminderCandidates(it).size - MAX_ACTIVE_REMINDERS).coerceAtLeast(0)
+                        if (pending == 0) capacityWarningShown = false
+                        else if (!capacityWarningShown && !warnings.capacityWarningSuppressed) {
+                            capacityWarningShown = true
+                            Snackbar.make(binding.root, getString(R.string.reminder_capacity_warning, pending),
+                                Snackbar.LENGTH_INDEFINITE)
+                                .setAction(R.string.dont_show_again) { warnings.suppressCapacityWarning() }.show()
+                        }
+                    }
+                }
+                launch { model.error.collect {
+                    if (it) {
+                        Snackbar.make(binding.root, R.string.memo_update_error, Snackbar.LENGTH_LONG).show()
+                        model.error.value = false
+                    }
+                } }
+                launch { app.reminderStatus.collect { problem ->
+                    if (problem != null && problem != shownReminderProblem) {
+                        Snackbar.make(binding.root, problem, Snackbar.LENGTH_LONG)
+                            .setAction(R.string.fix_permissions) { permissions.fixNext() }.show()
+                    }
+                    shownReminderProblem = problem
+                } }
+            }
+        }
     }
 
     /**
@@ -62,11 +107,12 @@ internal class Home : AppCompatActivity() {
         }, { checkbox, isChecked ->
             // Implementation for when the user marks a memo as completed
             model.updateMemo(checkbox.tag as Memo, isChecked)
-            model.refreshMemos()
         })
-        lifecycle.coroutineScope.launch {
-            model.memos.collect { memos ->
-                adapter.setItems(memos)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                model.memos.collect { memos ->
+                    adapter.setItems(memos)
+                }
             }
         }
         return adapter
@@ -81,6 +127,16 @@ internal class Home : AppCompatActivity() {
         val intent = Intent(this@Home, ViewMemo::class.java)
         intent.putExtra(BUNDLE_MEMO_ID, memoId)
         startActivity(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ReminderWork.enqueue(this)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("capacityWarningShown", capacityWarningShown)
+        super.onSaveInstanceState(outState)
     }
 
     /**

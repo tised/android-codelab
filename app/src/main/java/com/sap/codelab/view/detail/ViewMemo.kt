@@ -2,8 +2,11 @@ package com.sap.codelab.view.detail
 
 import android.os.Bundle
 import android.view.View
+import android.view.Menu
+import android.view.MenuItem
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
@@ -59,7 +62,10 @@ internal class ViewMemo : AppCompatActivity() {
                         if (memos == null) return@collect
                         val memo = memos.find { it.id == memoId }
                         if (memo == null) {
-                            Toast.makeText(this@ViewMemo, R.string.memo_missing, Toast.LENGTH_LONG).show()
+                            if (model.deleteState.value == DeleteState.IDLE ||
+                                model.deleteState.value == DeleteState.ERROR) {
+                                Toast.makeText(this@ViewMemo, R.string.memo_missing, Toast.LENGTH_LONG).show()
+                            }
                             finish()
                         } else render(memo)
                     }
@@ -68,8 +74,37 @@ internal class ViewMemo : AppCompatActivity() {
                 launch { model.loadError.collect {
                     if (it) Snackbar.make(binding.root, R.string.memo_load_error, Snackbar.LENGTH_LONG).show()
                 } }
+                launch { model.deleteState.collect {
+                    invalidateOptionsMenu()
+                    when (it) {
+                        DeleteState.DELETED -> { setResult(RESULT_OK); finish() }
+                        DeleteState.ERROR -> Snackbar.make(binding.root, R.string.memo_delete_error, Snackbar.LENGTH_LONG).show()
+                        else -> Unit
+                    }
+                } }
             }
+
         }
+    }
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.menu_view_memo, menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        menu.findItem(R.id.action_delete)?.isEnabled = current != null &&
+            model.deleteState.value !in setOf(DeleteState.DELETING, DeleteState.DELETED)
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        if (item.itemId != R.id.action_delete) return super.onOptionsItemSelected(item)
+        AlertDialog.Builder(this).setTitle(R.string.delete_memo)
+            .setMessage(R.string.delete_memo_confirmation)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.delete_memo) { _, _ -> model.delete(memoId) }.show()
+        return true
     }
 
     override fun onResume() {
@@ -80,6 +115,7 @@ internal class ViewMemo : AppCompatActivity() {
 
     private fun render(memo: Memo) {
         current = memo
+        invalidateOptionsMenu()
         val content = binding.contentCreateMemo
         content.memoTitle.setText(memo.title)
         content.memoDescription.setText(memo.description)
