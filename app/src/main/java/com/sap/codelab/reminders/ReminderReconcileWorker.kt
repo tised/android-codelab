@@ -45,14 +45,13 @@ internal class ReminderReconcileWorker(context: Context, parameters: WorkerParam
             Result.success()
         }
     }
-}
-
-internal object ReminderWork {
-    fun enqueue(context: Context, force: Boolean = false, entered: LongArray = longArrayOf()) =
-        WorkManager.getInstance(context).enqueueUniqueWork(
-            "memo-reminder-reconciliation", ExistingWorkPolicy.APPEND_OR_REPLACE,
-            OneTimeWorkRequestBuilder<ReminderReconcileWorker>()
-                .setInputData(workDataOf("force" to force, "entered" to entered))
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS).build()
-        )
+    companion object {
+        fun enqueue(context: Context, force: Boolean = false, entered: LongArray = longArrayOf()) =
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "memo-reminder-reconciliation", ExistingWorkPolicy.APPEND_OR_REPLACE,
+                OneTimeWorkRequestBuilder<ReminderReconcileWorker>()
+                    .setInputData(workDataOf("force" to force, "entered" to entered))
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.SECONDS).build()
+            )
+    }
 }

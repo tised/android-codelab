@@ -14,7 +14,7 @@ internal class GeolocationNotificationManager(
     private val repository: IMemoRepository,
     private val gateway: GeofenceGateway,
     private val notifications: ReminderNotifications,
-    private val store: GeofenceRegistrationStore,
+    private val store: ReminderPreferences,
     private val missingCapability: () -> Int?
 ) {
     private val mutex = Mutex()
@@ -48,7 +48,7 @@ internal class GeolocationNotificationManager(
             gateway.remove(obsolete)
             store.forget(obsolete)
             val additions = desired.filter {
-                force || known[it.id] != GeofenceRegistrationStore.signature(it)
+                force || known[it.id] != ReminderPreferences.signature(it)
             }
             // A process can die between the provider call and its acknowledgement.
             // Persist attempted IDs first so a later reconcile can also remove uncertain registrations.

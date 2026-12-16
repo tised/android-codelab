@@ -17,7 +17,7 @@ internal object Repository : IMemoRepository {
 
     fun initialize(applicationContext: Context) {
         database = Room.databaseBuilder(applicationContext, Database::class.java, DATABASE_NAME)
-            .addMigrations(Database.MIGRATION_1_2).build()
+            .addMigrations(Database.MIGRATION_1_3, Database.MIGRATION_2_3).build()
     }
 
     @WorkerThread

@@ -9,13 +9,13 @@ import com.sap.codelab.model.Memo
 /**
  * That database that is used to store information.
  */
-@Database(entities = [Memo::class], version = 2, exportSchema = true)
+@Database(entities = [Memo::class], version = 3, exportSchema = false)
 internal abstract class Database : RoomDatabase() {
 
     abstract fun getMemoDao(): MemoDao
 
     companion object {
-        val MIGRATION_1_2 = object : Migration(1, 2) {
+        val MIGRATION_1_3 = object : Migration(1, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("""
                     CREATE TABLE memo_new (
@@ -38,7 +38,12 @@ internal abstract class Database : RoomDatabase() {
                 """.trimIndent())
                 db.execSQL("DROP TABLE memo")
                 db.execSQL("ALTER TABLE memo_new RENAME TO memo")
-                db.execSQL("CREATE UNIQUE INDEX index_memo_creationToken ON memo (creationToken)")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS index_memo_creationToken")
             }
         }
     }

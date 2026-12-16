@@ -18,7 +18,7 @@ import com.sap.codelab.location.MapLibreMemoMapController
 import com.sap.codelab.location.MemoMapController
 import com.sap.codelab.model.Memo
 import com.sap.codelab.reminders.MAX_ACTIVE_REMINDERS
-import com.sap.codelab.reminders.ReminderWork
+import com.sap.codelab.reminders.ReminderReconcileWorker
 import com.sap.codelab.reminders.reminderCandidates
 import com.sap.codelab.repository.App
 import com.sap.codelab.utils.extensions.applySystemInsets
@@ -45,7 +45,7 @@ internal class ViewMemo : AppCompatActivity() {
         setSupportActionBar(binding.toolbar)
         model = ViewModelProvider(this)[ViewMemoViewModel::class.java]
         permissions = ReminderPermissionController(this, app.capabilities,
-            onReady = { ReminderWork.enqueue(this); renderStatus() },
+            onReady = { ReminderReconcileWorker.enqueue(this); renderStatus() },
             onIncomplete = { renderStatus() })
         val content = binding.contentCreateMemo
         content.memoTitle.isEnabled = false
@@ -109,7 +109,7 @@ internal class ViewMemo : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        ReminderWork.enqueue(this)
+        ReminderReconcileWorker.enqueue(this)
         renderStatus()
     }
 

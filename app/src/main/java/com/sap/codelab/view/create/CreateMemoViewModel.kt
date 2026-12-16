@@ -9,15 +9,21 @@ import com.sap.codelab.location.MemoLocation
 import com.sap.codelab.location.ReminderRadius
 import com.sap.codelab.model.Memo
 import com.sap.codelab.repository.Repository
+import com.sap.codelab.repository.IMemoRepository
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal enum class SaveState { IDLE, NEEDS_PERMISSIONS, AWAITING_EXTERNAL, SAVING, SAVED, ERROR }
 
-internal class CreateMemoViewModel(private val state: SavedStateHandle) : ViewModel() {
+internal class CreateMemoViewModel @JvmOverloads constructor(
+    private val state: SavedStateHandle,
+    private val repository: IMemoRepository = Repository,
+    private val io: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
     val saveState: StateFlow<SaveState> = state.getStateFlow("saveState", SaveState.IDLE)
     var title: String
         get() = state["title"] ?: ""
@@ -72,7 +78,7 @@ internal class CreateMemoViewModel(private val state: SavedStateHandle) : ViewMo
         state["saveState"] = SaveState.SAVING
         viewModelScope.launch {
             try {
-                withContext(Dispatchers.IO) { Repository.saveMemo(memo) }
+                withContext(io) { repository.saveMemo(memo) }
                 state["saveState"] = SaveState.SAVED
             } catch (failure: SQLiteException) {
                 Log.e("CreateMemo", "Could not save memo", failure)

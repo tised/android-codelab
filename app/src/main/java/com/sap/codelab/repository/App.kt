@@ -1,12 +1,12 @@
 package com.sap.codelab.repository
 
 import android.app.Application
-import com.sap.codelab.reminders.GeofenceRegistrationStore
+import com.sap.codelab.reminders.ReminderPreferences
 import com.sap.codelab.reminders.GeolocationNotificationManager
 import com.sap.codelab.reminders.MemoNotificationPublisher
 import com.sap.codelab.reminders.PlayServicesGeofenceGateway
 import com.sap.codelab.reminders.ReminderCapabilities
-import com.sap.codelab.reminders.ReminderWork
+import com.sap.codelab.reminders.ReminderReconcileWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -26,9 +26,9 @@ internal class App : Application() {
         capabilities = ReminderCapabilities(this, notifications)
         reminders = GeolocationNotificationManager(
             Repository, PlayServicesGeofenceGateway(this), notifications,
-            GeofenceRegistrationStore(this), capabilities::missingReason
+            ReminderPreferences(this), capabilities::missingReason
         )
-        Repository.onChanged = { ReminderWork.enqueue(this) }
-        ReminderWork.enqueue(this)
+        Repository.onChanged = { ReminderReconcileWorker.enqueue(this) }
+        ReminderReconcileWorker.enqueue(this)
     }
 }

@@ -15,8 +15,8 @@ import com.google.android.material.snackbar.Snackbar
 import com.sap.codelab.R
 import com.sap.codelab.utils.extensions.applySystemInsets
 import com.sap.codelab.reminders.MAX_ACTIVE_REMINDERS
-import com.sap.codelab.reminders.ReminderWarningPreferences
-import com.sap.codelab.reminders.ReminderWork
+import com.sap.codelab.reminders.ReminderPreferences
+import com.sap.codelab.reminders.ReminderReconcileWorker
 import com.sap.codelab.reminders.reminderCandidates
 import com.sap.codelab.repository.App
 import com.sap.codelab.view.create.ReminderPermissionController
@@ -38,7 +38,7 @@ internal class Home : AppCompatActivity() {
     private lateinit var menuItemShowOpen: MenuItem
     private var capacityWarningShown = false
     private var shownReminderProblem: Int? = null
-    private lateinit var warnings: ReminderWarningPreferences
+    private lateinit var warnings: ReminderPreferences
     private lateinit var permissions: ReminderPermissionController
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,11 +48,11 @@ internal class Home : AppCompatActivity() {
         binding.root.applySystemInsets()
         setSupportActionBar(binding.toolbar)
         model = ViewModelProvider(this)[HomeViewModel::class.java]
-        warnings = ReminderWarningPreferences(this)
+        warnings = ReminderPreferences(this)
         capacityWarningShown = savedInstanceState?.getBoolean("capacityWarningShown") ?: false
         val app = application as App
         permissions = ReminderPermissionController(this, app.capabilities,
-            onReady = { ReminderWork.enqueue(this) },
+            onReady = { ReminderReconcileWorker.enqueue(this) },
             onIncomplete = {
                 app.capabilities.missingReason()?.let {
                     Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show()
@@ -131,7 +131,7 @@ internal class Home : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        ReminderWork.enqueue(this)
+        ReminderReconcileWorker.enqueue(this)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

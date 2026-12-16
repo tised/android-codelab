@@ -3,8 +3,16 @@ package com.sap.codelab.reminders
 import android.content.Context
 import java.io.IOException
 
-internal class GeofenceRegistrationStore(context: Context) {
+internal class ReminderPreferences(context: Context) {
     private val preferences = context.getSharedPreferences("geofence_registrations", Context.MODE_PRIVATE)
+    private val warnings = context.getSharedPreferences("reminder_warnings", Context.MODE_PRIVATE)
+
+    val capacityWarningSuppressed: Boolean
+        get() = warnings.getBoolean("suppress_capacity_warning", false)
+
+    fun suppressCapacityWarning() {
+        warnings.edit().putBoolean("suppress_capacity_warning", true).apply()
+    }
 
     fun registrations(): Map<Long, String> = preferences.all.mapNotNull { (key, value) ->
         key.removePrefix("region:").toLongOrNull()?.let { it to value.toString() }

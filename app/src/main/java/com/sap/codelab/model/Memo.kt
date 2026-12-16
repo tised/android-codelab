@@ -3,14 +3,13 @@ package com.sap.codelab.model
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import androidx.room.Index
 import com.sap.codelab.location.MemoLocation
 import com.sap.codelab.location.ReminderRadius
 
 /**
  * Represents a memo.
  */
-@Entity(tableName = "memo", indices = [Index(value = ["creationToken"], unique = true)])
+@Entity(tableName = "memo")
 internal data class Memo(
         @ColumnInfo(name = "id")
         @PrimaryKey(autoGenerate = true)
