@@ -20,4 +20,21 @@
     <string name="map_load_error">Map could not be loaded. Check your connection and try again.</string>
     <string name="map_attribution">© OpenStreetMap contributors</string>
     <string name="map_accessibility_label">Reminder location map. Tap to choose a location.</string>
+    <string name="memo_save_error">Memo could not be saved. Please try again.</string>
+    <string name="memo_load_error">Memo could not be loaded. Please try again.</string>
+    <string name="memo_missing">This memo no longer exists.</string>
+    <string name="memo_location_required">Choose a reminder location on the map.</string>
+    <string name="memo_choose_location">Tap the map to select a reminder location.</string>
+    <string name="location_coordinates">Location: %1$.5f, %2$.5f</string>
+    <string name="radius_meters">Radius: %1$d m</string>
+    <string name="reminder_radius">Reminder radius</string>
+    <string name="reminder_inactive_title">Reminder not enabled</string>
+    <string name="reminder_permission_explanation">%1$s\n\nLocation is used in the background to notify you when you arrive. You can save the memo without enabling its reminder.</string>
+    <string name="save_anyway">Save anyway</string>
+    <string name="fix_permissions">Fix permissions</string>
+    <string name="reminder_no_location">This memo has no reminder location.</string>
+    <string name="reminder_completed">Memo completed. Reminder stopped.</string>
+    <string name="reminder_delivered">Arrival reminder already delivered.</string>
+    <string name="reminder_pending">Reminder pending: all 100 active reminder slots are in use.</string>
+    <string name="reminder_ready">Arrival reminder saved. Activation runs in the background.</string>
 </resources>

@@ -1,28 +1,28 @@
 package com.sap.codelab.view.detail
 
+import android.database.sqlite.SQLiteException
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sap.codelab.model.Memo
 import com.sap.codelab.repository.Repository
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
-/**
- * ViewModel for matching ViewMemo view.
- */
 internal class ViewMemoViewModel : ViewModel() {
+    private val _memos = MutableStateFlow<List<Memo>?>(null)
+    val memos: StateFlow<List<Memo>?> = _memos
+    val loadError = MutableStateFlow(false)
 
-    private val _memo: MutableStateFlow<Memo?> = MutableStateFlow(null)
-    val memo: StateFlow<Memo?> = _memo
-
-    /**
-     * Loads the memo whose id matches the given memoId from the database.
-     */
-    fun loadMemo(memoId: Long) {
-        viewModelScope.launch(Dispatchers.Default) {
-            _memo.value = Repository.getMemoById(memoId)
+    init {
+        viewModelScope.launch {
+            Repository.observeAll().catch { failure ->
+                if (failure !is SQLiteException) throw failure
+                Log.e("ViewMemo", "Could not load memo", failure)
+                loadError.value = true
+            }.collect { _memos.value = it }
         }
     }
 }

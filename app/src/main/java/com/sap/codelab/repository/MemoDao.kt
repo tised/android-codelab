@@ -37,6 +37,9 @@ internal interface MemoDao {
     @Query("SELECT * FROM memo WHERE id = :memoId")
     fun getMemoById(memoId: Long): Memo?
 
+    @Query("SELECT id FROM memo WHERE creationToken = :token")
+    fun findCreation(token: String): Long?
+
     @Query("SELECT * FROM memo ORDER BY id")
     fun observeAll(): Flow<List<Memo>>
 

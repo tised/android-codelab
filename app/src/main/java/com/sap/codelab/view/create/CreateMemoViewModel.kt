@@ -1,47 +1,83 @@
 package com.sap.codelab.view.create
 
+import android.database.sqlite.SQLiteException
+import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.sap.codelab.location.MemoLocation
+import com.sap.codelab.location.ReminderRadius
 import com.sap.codelab.model.Memo
 import com.sap.codelab.repository.Repository
-import com.sap.codelab.utils.coroutines.ScopeProvider
-import com.sap.codelab.utils.extensions.empty
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/**
- * ViewModel for matching CreateMemo view. Handles user interactions.
- */
-internal class CreateMemoViewModel : ViewModel() {
+internal enum class SaveState { IDLE, NEEDS_PERMISSIONS, AWAITING_EXTERNAL, SAVING, SAVED, ERROR }
 
-    private var memo = Memo(0, String.empty(), String.empty(), 0, null, null, false)
+internal class CreateMemoViewModel(private val state: SavedStateHandle) : ViewModel() {
+    val saveState: StateFlow<SaveState> = state.getStateFlow("saveState", SaveState.IDLE)
+    var title: String
+        get() = state["title"] ?: ""
+        set(value) { state["title"] = value }
+    var description: String
+        get() = state["description"] ?: ""
+        set(value) { state["description"] = value }
+    var radius: Int
+        get() = state["radius"] ?: ReminderRadius.DEFAULT
+        set(value) {
+            require(value in ReminderRadius.MIN..ReminderRadius.MAX)
+            state["radius"] = value
+        }
+    var location: MemoLocation?
+        get() {
+            val latitude = state.get<Double>("latitude") ?: return null
+            val longitude = state.get<Double>("longitude") ?: return null
+            return MemoLocation(latitude, longitude).takeIf { it.isValid }
+        }
+        set(value) {
+            state["latitude"] = value?.latitude
+            state["longitude"] = value?.longitude
+        }
+    private val token: String = state.get<String>("creationToken") ?: UUID.randomUUID().toString().also {
+        state["creationToken"] = it
+    }
 
-    /**
-     * Saves the memo in it's current state.
-     */
-    fun saveMemo() {
-        ScopeProvider.application.launch {
-            Repository.saveMemo(memo)
+    init {
+        if (saveState.value == SaveState.SAVING) {
+            state["saveState"] = SaveState.IDLE
+            saveMemo()
         }
     }
 
-    /**
-     * Call this method to update the memo. This is usually needed when the user changed his input.
-     */
-    fun updateMemo(title: String, description: String) {
-        memo = Memo(title = title, description = description, id = 0, reminderDate = 0, reminderLatitude = null, reminderLongitude = null, isDone = false)
+    fun isMemoValid() = title.isNotBlank() && description.isNotBlank() && location != null &&
+        radius in ReminderRadius.MIN..ReminderRadius.MAX
+
+    fun requestSave(capabilitiesReady: Boolean) {
+        if (saveState.value == SaveState.SAVING || saveState.value == SaveState.SAVED || !isMemoValid()) return
+        if (capabilitiesReady) saveMemo() else state["saveState"] = SaveState.NEEDS_PERMISSIONS
     }
 
-    /**
-     * @return true if the title and content are not blank; false otherwise.
-     */
-    fun isMemoValid(): Boolean = memo.title.isNotBlank() && memo.description.isNotBlank()
+    fun awaitPermissions() { state["saveState"] = SaveState.AWAITING_EXTERNAL }
+    fun permissionsIncomplete() { state["saveState"] = SaveState.NEEDS_PERMISSIONS }
+    fun cancelPermissionSave() { state["saveState"] = SaveState.IDLE }
 
-    /**
-     * @return true if the memo text is blank, false otherwise.
-     */
-    fun hasTextError() = memo.description.isBlank()
-
-    /**
-     * @return true if the memo title is blank, false otherwise.
-     */
-    fun hasTitleError() = memo.title.isBlank()
+    fun saveMemo() {
+        if (saveState.value == SaveState.SAVING || saveState.value == SaveState.SAVED || !isMemoValid()) return
+        val point = requireNotNull(location)
+        val memo = Memo(0, title, description, 0, point.latitude, point.longitude,
+            radiusMeters = radius, creationToken = token)
+        state["saveState"] = SaveState.SAVING
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { Repository.saveMemo(memo) }
+                state["saveState"] = SaveState.SAVED
+            } catch (failure: SQLiteException) {
+                Log.e("CreateMemo", "Could not save memo", failure)
+                state["saveState"] = SaveState.ERROR
+            }
+        }
+    }
 }

@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.coroutineScope
 import com.sap.codelab.R
+import com.sap.codelab.utils.extensions.applySystemInsets
 import com.sap.codelab.databinding.ActivityHomeBinding
 import com.sap.codelab.model.Memo
 import com.sap.codelab.view.create.CreateMemo
@@ -37,6 +38,7 @@ internal class Home : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityHomeBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.applySystemInsets()
         setSupportActionBar(binding.toolbar)
         model = ViewModelProvider(this)[HomeViewModel::class.java]
 

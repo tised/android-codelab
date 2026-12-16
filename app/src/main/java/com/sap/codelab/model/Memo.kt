@@ -3,13 +3,14 @@ package com.sap.codelab.model
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.Index
 import com.sap.codelab.location.MemoLocation
 import com.sap.codelab.location.ReminderRadius
 
 /**
  * Represents a memo.
  */
-@Entity(tableName = "memo")
+@Entity(tableName = "memo", indices = [Index(value = ["creationToken"], unique = true)])
 internal data class Memo(
         @ColumnInfo(name = "id")
         @PrimaryKey(autoGenerate = true)
@@ -28,7 +29,8 @@ internal data class Memo(
         var isDone: Boolean = false,
         @ColumnInfo(defaultValue = "200")
         val radiusMeters: Int = ReminderRadius.DEFAULT,
-        val notifiedAt: Long? = null
+        val notifiedAt: Long? = null,
+        val creationToken: String? = null
 ) {
     val location: MemoLocation?
         get() {

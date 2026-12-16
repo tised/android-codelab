@@ -23,6 +23,9 @@ internal object Repository : IMemoRepository {
     @WorkerThread
     @Synchronized
     override fun saveMemo(memo: Memo): Long {
+        memo.creationToken?.let { token ->
+            database.getMemoDao().findCreation(token)?.let { return it }
+        }
         val id = database.getMemoDao().insert(memo)
         onChanged()
         return id

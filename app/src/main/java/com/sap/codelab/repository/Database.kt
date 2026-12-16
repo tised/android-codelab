@@ -24,7 +24,7 @@ internal abstract class Database : RoomDatabase() {
                         reminderDate INTEGER NOT NULL,
                         reminderLatitude REAL, reminderLongitude REAL,
                         isDone INTEGER NOT NULL,
-                        radiusMeters INTEGER NOT NULL DEFAULT 200, notifiedAt INTEGER)
+                        radiusMeters INTEGER NOT NULL DEFAULT 200, notifiedAt INTEGER, creationToken TEXT)
                 """.trimIndent())
                 val valid = "NOT (reminderLatitude = 0 AND reminderLongitude = 0) " +
                     "AND reminderLatitude BETWEEN -90 AND 90 AND reminderLongitude BETWEEN -180 AND 180"
@@ -38,6 +38,7 @@ internal abstract class Database : RoomDatabase() {
                 """.trimIndent())
                 db.execSQL("DROP TABLE memo")
                 db.execSQL("ALTER TABLE memo_new RENAME TO memo")
+                db.execSQL("CREATE UNIQUE INDEX index_memo_creationToken ON memo (creationToken)")
             }
         }
     }
