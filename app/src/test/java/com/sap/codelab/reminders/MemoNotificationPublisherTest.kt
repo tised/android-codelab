@@ -6,6 +6,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import com.sap.codelab.R
 import com.sap.codelab.testMemo
+import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
+import com.sap.codelab.view.detail.ViewMemo
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +44,9 @@ class MemoNotificationPublisherTest {
         assertEquals(R.drawable.ic_location_notification, notification.smallIcon.resId)
         assertEquals(MemoNotificationPublisher.CHANNEL_ID, notification.channelId)
         assertNotNull(notification.contentIntent)
+        val destination = shadowOf(notification.contentIntent).savedIntent
+        assertEquals(ViewMemo::class.java.name, destination.component?.className)
+        assertEquals(first.id, destination.getLongExtra(BUNDLE_MEMO_ID, -1))
         assertEquals(2, shadowOf(manager).allNotifications.size)
         publisher.cancel(first.id)
         assertEquals(1, shadowOf(manager).allNotifications.size)

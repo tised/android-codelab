@@ -67,6 +67,7 @@
             android:valueTo="1000"
             android:stepSize="1"
             android:value="200"
+            android:saveEnabled="false"
             android:contentDescription="@string/reminder_radius" />
 
         <TextView
