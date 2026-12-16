@@ -57,7 +57,7 @@ internal class HomeViewModel : ViewModel() {
         ScopeProvider.application.launch(Dispatchers.Default) {
             // We'll only forward the update if the memo has been checked, since we don't offer to uncheck memos right now
             if (isChecked) {
-                Repository.saveMemo(memo.copy(isDone = true))
+                Repository.complete(memo.id)
             }
         }
     }

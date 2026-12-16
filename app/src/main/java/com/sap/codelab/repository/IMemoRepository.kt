@@ -1,6 +1,7 @@
 package com.sap.codelab.repository
 
 import com.sap.codelab.model.Memo
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Interface for a repository offering memo related CRUD operations.
@@ -10,7 +11,7 @@ internal interface IMemoRepository {
     /**
      * Saves the given memo to the database.
      */
-    fun saveMemo(memo: Memo)
+    fun saveMemo(memo: Memo): Long
 
     /**
      * @return all memos currently in the database.
@@ -25,5 +26,10 @@ internal interface IMemoRepository {
     /**
      * @return the memo whose id matches the given id.
      */
-    fun getMemoById(id: Long): Memo
+    fun getMemoById(id: Long): Memo?
+
+    fun observeAll(): Flow<List<Memo>>
+    fun complete(id: Long)
+    fun markNotified(id: Long, timestamp: Long)
+    fun delete(id: Long)
 }

@@ -40,6 +40,10 @@ kotlin {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 ext {
     kotlinCoroutinesVersion = '1.10.2'
     roomVersion = '2.7.2'

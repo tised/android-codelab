@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 import com.sap.codelab.model.Memo
 
 /**
@@ -15,24 +16,36 @@ internal interface MemoDao {
     /**
      * @return all memos that are currently in the database.
      */
-    @Query("SELECT * FROM memo")
+    @Query("SELECT * FROM memo ORDER BY id")
     fun getAll(): List<Memo>
 
     /**
      * @return all memos that are currently in the database and have not yet been marked as "done".
      */
-    @Query("SELECT * FROM memo WHERE isDone = 0")
+    @Query("SELECT * FROM memo WHERE isDone = 0 ORDER BY id")
     fun getOpen(): List<Memo>
 
     /**
-     * Inserts the given Memo into the database. We currently do not support updating of memos.
+     * Inserts a new memo. State changes use targeted queries to avoid stale row replacement.
      */
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insert(memo: Memo)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    fun insert(memo: Memo): Long
 
     /**
      * @return the memo whose id matches the given id.
      */
     @Query("SELECT * FROM memo WHERE id = :memoId")
-    fun getMemoById(memoId: Long): Memo
+    fun getMemoById(memoId: Long): Memo?
+
+    @Query("SELECT * FROM memo ORDER BY id")
+    fun observeAll(): Flow<List<Memo>>
+
+    @Query("UPDATE memo SET isDone = 1 WHERE id = :id")
+    fun complete(id: Long)
+
+    @Query("UPDATE memo SET notifiedAt = :timestamp WHERE id = :id AND isDone = 0 AND notifiedAt IS NULL")
+    fun markNotified(id: Long, timestamp: Long)
+
+    @Query("DELETE FROM memo WHERE id = :id")
+    fun delete(id: Long)
 }

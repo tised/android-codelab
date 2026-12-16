@@ -13,14 +13,18 @@ private const val DATABASE_NAME: String = "codelab"
 internal object Repository : IMemoRepository {
 
     private lateinit var database: Database
+    var onChanged: () -> Unit = {}
 
     fun initialize(applicationContext: Context) {
-        database = Room.databaseBuilder(applicationContext, Database::class.java, DATABASE_NAME).build()
+        database = Room.databaseBuilder(applicationContext, Database::class.java, DATABASE_NAME)
+            .addMigrations(Database.MIGRATION_1_2).build()
     }
 
     @WorkerThread
-    override fun saveMemo(memo: Memo) {
-        database.getMemoDao().insert(memo)
+    override fun saveMemo(memo: Memo): Long {
+        val id = database.getMemoDao().insert(memo)
+        onChanged()
+        return id
     }
 
     @WorkerThread
@@ -30,5 +34,22 @@ internal object Repository : IMemoRepository {
     override fun getAll(): List<Memo> = database.getMemoDao().getAll()
 
     @WorkerThread
-    override fun getMemoById(id: Long): Memo = database.getMemoDao().getMemoById(id)
+    override fun getMemoById(id: Long): Memo? = database.getMemoDao().getMemoById(id)
+
+    override fun observeAll() = database.getMemoDao().observeAll()
+
+    override fun complete(id: Long) {
+        database.getMemoDao().complete(id)
+        onChanged()
+    }
+
+    override fun markNotified(id: Long, timestamp: Long) {
+        database.getMemoDao().markNotified(id, timestamp)
+        onChanged()
+    }
+
+    override fun delete(id: Long) {
+        database.getMemoDao().delete(id)
+        onChanged()
+    }
 }
