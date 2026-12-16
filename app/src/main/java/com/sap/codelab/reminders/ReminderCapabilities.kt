@@ -18,10 +18,19 @@ internal class ReminderCapabilities(
     fun granted(permission: String) =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
+    fun hasPreciseLocation(): Boolean = granted(Manifest.permission.ACCESS_FINE_LOCATION)
+
+    fun locationPermissionMissing(): Boolean = !hasPreciseLocation() ||
+        (Build.VERSION.SDK_INT >= 29 && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+
+    fun notificationPermissionMissing(): Boolean =
+        (Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS)) ||
+            !notifications.canPost()
+
     fun missingReason(): Int? = when {
         GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) != ConnectionResult.SUCCESS ->
             R.string.reminders_play_services_missing
-        !granted(Manifest.permission.ACCESS_FINE_LOCATION) -> R.string.reminders_precise_permission
+        !hasPreciseLocation() -> R.string.reminders_precise_permission
         Build.VERSION.SDK_INT >= 29 && !granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION) ->
             R.string.reminders_background_permission
         Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS) ->

@@ -5,10 +5,27 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sap.codelab.model.Memo
+import com.sap.codelab.R
 import com.sap.codelab.repository.Repository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+
+internal fun reminderWarning(
+    hasEligibleMemos: Boolean,
+    hasPreciseLocation: Boolean,
+    locationPermissionMissing: Boolean,
+    status: Int?
+): Int? {
+    if (!hasEligibleMemos) return null
+    return when {
+        !hasPreciseLocation -> R.string.reminders_precise_permission
+        locationPermissionMissing -> R.string.reminders_background_permission
+        status == R.string.reminders_precise_permission ||
+            status == R.string.reminders_background_permission -> null
+        else -> status
+    }
+}
 
 internal class HomeViewModel : ViewModel() {
     private val showAll = MutableStateFlow(false)

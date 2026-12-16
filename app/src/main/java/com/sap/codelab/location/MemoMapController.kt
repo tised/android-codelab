@@ -7,4 +7,5 @@ internal interface MemoMapController {
     fun onSaveInstanceState(state: Bundle)
     fun onLowMemory()
     fun show(location: MemoLocation?, radiusMeters: Int, fit: Boolean = false)
+    fun centerOn(location: MemoLocation)
 }

@@ -26,6 +26,7 @@ import com.sap.codelab.view.create.CreateMemo
 import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
 import com.sap.codelab.view.detail.ViewMemo
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 
 /**
  * The main activity of the app. Shows a list of recorded memos and lets the user add new memos.
@@ -38,6 +39,7 @@ internal class Home : AppCompatActivity() {
     private lateinit var menuItemShowOpen: MenuItem
     private var capacityWarningShown = false
     private var shownReminderProblem: Int? = null
+    private var reminderSnackbar: Snackbar? = null
     private lateinit var warnings: ReminderPreferences
     private lateinit var permissions: ReminderPermissionController
 
@@ -53,11 +55,7 @@ internal class Home : AppCompatActivity() {
         val app = application as App
         permissions = ReminderPermissionController(this, app.capabilities,
             onReady = { ReminderReconcileWorker.enqueue(this) },
-            onIncomplete = {
-                app.capabilities.missingReason()?.let {
-                    Snackbar.make(binding.root, it, Snackbar.LENGTH_LONG).show()
-                }
-            })
+            onIncomplete = { ReminderReconcileWorker.enqueue(this) })
 
         // Setup the adapter and the recycler view
         setupRecyclerView(initializeAdapter())
@@ -69,10 +67,29 @@ internal class Home : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    model.allMemos.collect {
-                        val pending = (reminderCandidates(it).size - MAX_ACTIVE_REMINDERS).coerceAtLeast(0)
+                    combine(model.allMemos, app.reminderStatus) { memos, status ->
+                        val eligible = reminderCandidates(memos)
+                        val locationMissing = app.capabilities.locationPermissionMissing()
+                        val problem = reminderWarning(eligible.isNotEmpty(),
+                            app.capabilities.hasPreciseLocation(), locationMissing, status)
+                        problem to (eligible.size - MAX_ACTIVE_REMINDERS).coerceAtLeast(0)
+                    }.collect { (problem, pending) ->
+                        if (problem != shownReminderProblem) {
+                            reminderSnackbar?.dismiss()
+                            reminderSnackbar = null
+                            if (problem != null) {
+                                val duration = if (problem == R.string.reminders_precise_permission ||
+                                    problem == R.string.reminders_background_permission) {
+                                    Snackbar.LENGTH_INDEFINITE
+                                } else Snackbar.LENGTH_LONG
+                                reminderSnackbar = Snackbar.make(binding.root, problem, duration)
+                                    .setAction(R.string.fix_permissions) { permissions.fixNext() }
+                                    .also { it.show() }
+                            }
+                            shownReminderProblem = problem
+                        }
                         if (pending == 0) capacityWarningShown = false
-                        else if (!capacityWarningShown && !warnings.capacityWarningSuppressed) {
+                        else if (problem == null && !capacityWarningShown && !warnings.capacityWarningSuppressed) {
                             capacityWarningShown = true
                             Snackbar.make(binding.root, getString(R.string.reminder_capacity_warning, pending),
                                 Snackbar.LENGTH_INDEFINITE)
@@ -85,13 +102,6 @@ internal class Home : AppCompatActivity() {
                         Snackbar.make(binding.root, R.string.memo_update_error, Snackbar.LENGTH_LONG).show()
                         model.error.value = false
                     }
-                } }
-                launch { app.reminderStatus.collect { problem ->
-                    if (problem != null && problem != shownReminderProblem) {
-                        Snackbar.make(binding.root, problem, Snackbar.LENGTH_LONG)
-                            .setAction(R.string.fix_permissions) { permissions.fixNext() }.show()
-                    }
-                    shownReminderProblem = problem
                 } }
             }
         }

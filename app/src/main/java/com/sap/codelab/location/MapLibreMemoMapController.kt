@@ -37,6 +37,7 @@ internal class MapLibreMemoMapController(
     private val owner: LifecycleOwner,
     private val editable: Boolean,
     private val onLocationSelected: (MemoLocation) -> Unit = {},
+    private val onInteraction: () -> Unit = {},
     private val onError: () -> Unit
 ) : MemoMapController, DefaultLifecycleObserver {
     private lateinit var view: MapView
@@ -44,6 +45,7 @@ internal class MapLibreMemoMapController(
     private var style: Style? = null
     private var location: MemoLocation? = null
     private var radius = ReminderRadius.DEFAULT
+    private var pendingCenter: MemoLocation? = null
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(state: Bundle?) {
@@ -66,6 +68,7 @@ internal class MapLibreMemoMapController(
         view.onCreate(state?.getBundle("memo_map"))
         view.addOnDidFailLoadingMapListener { onError() }
         view.setOnTouchListener { _, event ->
+            if (event.action == MotionEvent.ACTION_DOWN) onInteraction()
             container.parent.requestDisallowInterceptTouchEvent(
                 event.action != MotionEvent.ACTION_UP && event.action != MotionEvent.ACTION_CANCEL
             )
@@ -92,12 +95,22 @@ internal class MapLibreMemoMapController(
             if (state == null && location == null) {
                 loadedMap.cameraPosition = CameraPosition.Builder().target(LatLng(0.0, 0.0)).zoom(1.0).build()
             }
+            pendingCenter?.let { centerOn(it) }
             if (editable) loadedMap.addOnMapClickListener {
                 onLocationSelected(MemoLocation(it.latitude, it.longitude))
                 true
             }
         }
         owner.lifecycle.addObserver(this)
+    }
+
+    override fun centerOn(location: MemoLocation) {
+        pendingCenter = location
+        val loadedMap = map ?: return
+        pendingCenter = null
+        loadedMap.cameraPosition = CameraPosition.Builder()
+            .target(LatLng(location.latitude.coerceIn(-85.051128, 85.051128), location.longitude))
+            .zoom(15.0).build()
     }
 
     override fun show(location: MemoLocation?, radiusMeters: Int, fit: Boolean) {

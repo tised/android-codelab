@@ -43,4 +43,7 @@
     <string name="memo_update_error">Memos could not be loaded or updated. Please try again.</string>
     <string name="reminder_capacity_warning">%1$d reminder(s) pending. Only the oldest 100 eligible reminders can be active; pending reminders activate when a slot is freed.</string>
     <string name="dont_show_again">Don\'t show again</string>
+    <string name="map_location_permission_required">Allow precise location to show the map and create a location-based reminder.</string>
+    <string name="current_location_unavailable">Current location is unavailable. You can still select a location on the map.</string>
+    <string name="notification_permission_explanation">Notifications will not appear unless you allow notifications for this app. You can save the memo anyway and enable notifications later.</string>
 </resources>

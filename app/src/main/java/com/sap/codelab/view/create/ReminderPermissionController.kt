@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -15,16 +16,40 @@ internal class ReminderPermissionController(
     private val activity: AppCompatActivity,
     private val capabilities: ReminderCapabilities,
     private val onReady: () -> Unit,
-    private val onIncomplete: () -> Unit
+    private val onIncomplete: () -> Unit,
+    private val onForegroundLocationResult: () -> Unit = {},
+    savedState: Bundle? = null
 ) {
     private val preferences = activity.getSharedPreferences("permission_requests", 0)
+    private var foregroundOnly = savedState?.getBoolean("foreground_permission_request") ?: false
     private val permissions = activity.registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { result ->
-        if (result.values.all { it }) fixNext() else onIncomplete()
+        if (foregroundOnly) {
+            foregroundOnly = false
+            onForegroundLocationResult()
+        } else if (result.values.all { it }) fixNext() else onIncomplete()
     }
     private val settings = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (capabilities.missingReason() == null) onReady() else onIncomplete()
+        if (foregroundOnly) {
+            foregroundOnly = false
+            onForegroundLocationResult()
+        } else if (capabilities.missingReason() == null) onReady() else onIncomplete()
+    }
+
+    fun fixForegroundLocation() {
+        foregroundOnly = true
+        if (capabilities.hasPreciseLocation()) {
+            foregroundOnly = false
+            onForegroundLocationResult()
+        } else requestOrSettings(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        )
+    }
+
+    fun onSaveInstanceState(state: Bundle) {
+        state.putBoolean("foreground_permission_request", foregroundOnly)
     }
 
     fun fixNext() {
