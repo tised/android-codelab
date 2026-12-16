@@ -8,4 +8,16 @@
     <string name="action_save">Save</string>
     <string name="memo_title_empty_error">Please provide a title for this memo</string>
     <string name="memo_text_empty_error">Please provide a memo description</string>
+    <string name="reminder_channel_name">Location reminders</string>
+    <string name="reminder_channel_description">Memo reminders when you arrive at a selected location</string>
+    <string name="reminders_play_services_missing">Location reminders need Google Play services on this device.</string>
+    <string name="reminders_precise_permission">Allow precise location to enable location reminders.</string>
+    <string name="reminders_background_permission">Allow location access all the time so reminders work when this app is closed.</string>
+    <string name="reminders_notification_permission">Allow notifications to receive arrival reminders.</string>
+    <string name="reminders_notifications_blocked">Enable the location reminders notification channel in Settings.</string>
+    <string name="reminders_location_disabled">Turn on device location to enable arrival reminders.</string>
+    <string name="reminders_registration_error">Reminders could not be activated. Open the app to retry.</string>
+    <string name="map_load_error">Map could not be loaded. Check your connection and try again.</string>
+    <string name="map_attribution">© OpenStreetMap contributors</string>
+    <string name="map_accessibility_label">Reminder location map. Tap to choose a location.</string>
 </resources>
