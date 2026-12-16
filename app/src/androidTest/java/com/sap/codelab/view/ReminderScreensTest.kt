@@ -33,6 +33,17 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class ReminderScreensTest {
+    @Test fun radiusSliderUsesAppGreens() {
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val slider = activity.findViewById<Slider>(R.id.radius_slider)
+                assertEquals(activity.getColor(R.color.colorPrimary), slider.trackActiveTintList.defaultColor)
+                assertEquals(activity.getColor(R.color.colorPrimary), slider.trackInactiveTintList.defaultColor)
+                assertEquals(activity.getColor(R.color.colorPrimaryDark), slider.thumbTintList.defaultColor)
+            }
+        }
+    }
+
     @Test fun createRestoresDraftLocationAndRadiusAfterRecreation() {
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             onView(withId(R.id.memo_title)).perform(replaceText("Restored title"))
@@ -45,6 +56,14 @@ class ReminderScreensTest {
             scenario.recreate()
             onView(withId(R.id.memo_title)).check(matches(withText("Restored title")))
             onView(withId(R.id.memo_description)).check(matches(withText("Restored note")))
+            waitFor {
+                var ready = false
+                scenario.onActivity { activity ->
+                    val permitted = (activity.application as App).capabilities.hasPreciseLocation()
+                    ready = !permitted || activity.findViewById<View>(R.id.memo_map).visibility == View.VISIBLE
+                }
+                ready
+            }
             scenario.onActivity { activity ->
                 val model = ViewModelProvider(activity)[CreateMemoViewModel::class.java]
                 assertEquals(MemoLocation(52.520008, 13.404954), model.location)
@@ -54,6 +73,25 @@ class ReminderScreensTest {
                 val permitted = (activity.application as App).capabilities.hasPreciseLocation()
                 assertEquals(if (permitted) View.VISIBLE else View.GONE,
                     activity.findViewById<View>(R.id.memo_map).visibility)
+            }
+        }
+    }
+
+    @Test fun createMapEventuallyBecomesUsableAfterLoading() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = context.applicationContext as App
+        assumeTrue("Requires precise location permission", app.capabilities.hasPreciseLocation())
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            waitFor(20_000) {
+                var ready = false
+                scenario.onActivity { activity ->
+                    val map = activity.findViewById<View>(R.id.memo_map)
+                    val loading = activity.findViewById<View>(R.id.map_loading)
+                    if (loading.visibility == View.VISIBLE) assertEquals(View.INVISIBLE, map.visibility)
+                    ready = map.visibility == View.VISIBLE && loading.visibility == View.GONE
+                    assertNull(ViewModelProvider(activity)[CreateMemoViewModel::class.java].location)
+                }
+                ready
             }
         }
     }
@@ -93,8 +131,9 @@ class ReminderScreensTest {
             onView(withId(R.id.memo_title)).perform(replaceText("No location"))
             onView(withId(R.id.memo_description)).perform(replaceText("Still not a reminder"))
             onView(withId(R.id.action_save)).perform(click())
+            onView(withText(R.string.memo_location_required)).check(matches(isDisplayed()))
             scenario.onActivity { activity ->
-                assertNotNull(activity.findViewById<TextView>(R.id.location_status).error)
+                assertNull(activity.findViewById<TextView>(R.id.location_status).error)
                 assertFalse(activity.isFinishing)
                 assertEquals("No location",
                     activity.findViewById<TextInputEditText>(R.id.memo_title).text.toString())
@@ -163,8 +202,8 @@ class ReminderScreensTest {
             }
         }
 
-    private fun waitFor(condition: () -> Boolean) {
-        val deadline = SystemClock.elapsedRealtime() + 10_000
+    private fun waitFor(timeout: Long = 10_000, condition: () -> Boolean) {
+        val deadline = SystemClock.elapsedRealtime() + timeout
         while (!condition()) {
             if (SystemClock.elapsedRealtime() >= deadline) fail("Timed out waiting for memo state")
             SystemClock.sleep(50)
