@@ -1,5 +1,6 @@
 package com.sap.codelab.view.create
 
+import android.content.Context
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -23,6 +24,16 @@ import com.sap.codelab.utils.extensions.applySystemInsets
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
+
+internal fun permissionDialogMessage(context: Context, reason: Int?, notificationMissing: Boolean): String {
+    if (reason == R.string.reminders_notification_permission) {
+        return context.getString(R.string.notification_permission_explanation)
+    }
+    val message = context.getString(R.string.reminder_permission_explanation,
+        context.getString(reason ?: R.string.reminders_registration_error))
+    return if (notificationMissing) context.getString(R.string.reminder_additional_notification_warning, message)
+    else message
+}
 
 internal class CreateMemo : AppCompatActivity() {
     private lateinit var binding: ActivityCreateMemoBinding
@@ -204,10 +215,8 @@ internal class CreateMemo : AppCompatActivity() {
         if (permissionDialog?.isShowing == true) return
         permissionDialog = AlertDialog.Builder(this)
             .setTitle(R.string.reminder_inactive_title)
-            .setMessage(if (app.capabilities.notificationPermissionMissing()) {
-                getString(R.string.notification_permission_explanation)
-            } else getString(R.string.reminder_permission_explanation,
-                getString(app.capabilities.missingReason() ?: R.string.reminders_registration_error)))
+            .setMessage(permissionDialogMessage(this, app.capabilities.missingReason(),
+                app.capabilities.notificationPermissionMissing()))
             .setNegativeButton(R.string.save_anyway) { _, _ -> model.saveMemo() }
             .setPositiveButton(R.string.fix_permissions) { _, _ ->
                 model.awaitPermissions()

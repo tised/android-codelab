@@ -84,7 +84,14 @@ internal class Home : AppCompatActivity() {
                                 } else Snackbar.LENGTH_LONG
                                 reminderSnackbar = Snackbar.make(binding.root, problem, duration)
                                     .setAction(R.string.fix_permissions) { permissions.fixNext() }
-                                    .also { it.show() }
+                                    .also {
+                                        if (problem == R.string.reminders_background_permission) {
+                                            it.view.findViewById<android.widget.TextView>(
+                                                com.google.android.material.R.id.snackbar_text
+                                            ).maxLines = Int.MAX_VALUE
+                                        }
+                                        it.show()
+                                    }
                             }
                             shownReminderProblem = problem
                         }
