@@ -9,6 +9,12 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   circle identify the selected location. The radius slider supports 10-1000 m, defaulting to 200 m.
   **Approved extension:** the selected radius controls arrival detection, rather than always using the
   challenge's fixed 200 m.
+- The create map requires precise foreground location. If unavailable, it is replaced by a persistent
+  explanation and a permission action. Once permitted, the map centers on the current location if
+  available; otherwise it remains usable for manual selection. Centering does not select a memo location.
+- Home shows a persistent location-permission warning only when eligible memos have reminders that
+  cannot work without location access. Saving with notifications disabled explicitly explains that
+  alerts cannot appear until notifications are enabled.
 - Detail shows the saved location/radius read-only. Delete requires confirmation. Completing or
   deleting a memo stops its reminder and removes its posted notification through background cleanup.
 - A reminder fires once per memo, including if already inside when it becomes active. It does not

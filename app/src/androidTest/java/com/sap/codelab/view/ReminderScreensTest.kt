@@ -51,8 +51,40 @@ class ReminderScreensTest {
                 assertEquals(1000f, activity.findViewById<Slider>(R.id.radius_slider).value, 0f)
                 assertEquals(activity.getString(R.string.radius_meters, 1000),
                     activity.findViewById<TextView>(R.id.radius_label).text.toString())
-                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.memo_map).visibility)
+                val permitted = (activity.application as App).capabilities.hasPreciseLocation()
+                assertEquals(if (permitted) View.VISIBLE else View.GONE,
+                    activity.findViewById<View>(R.id.memo_map).visibility)
             }
+        }
+    }
+
+    @Test fun missingLocationPermissionReplacesCreateMapWithExplanation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = context.applicationContext as App
+        assumeTrue("Requires denied precise location", !app.capabilities.hasPreciseLocation())
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assertEquals(View.GONE, activity.findViewById<View>(R.id.memo_map).visibility)
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.map_permission_message).visibility)
+                assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.fix_map_permission).visibility)
+            }
+        }
+    }
+
+    @Test fun notificationPermissionExplanationIsShownOnSave() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = context.applicationContext as App
+        assumeTrue("Requires blocked notifications", app.capabilities.notificationPermissionMissing())
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            onView(withId(R.id.memo_title)).perform(replaceText("Notification warning"))
+            onView(withId(R.id.memo_description)).perform(replaceText("Body"))
+            scenario.onActivity {
+                ViewModelProvider(it)[CreateMemoViewModel::class.java].location = MemoLocation(52.52, 13.4)
+            }
+            onView(withId(R.id.action_save)).perform(click())
+            onView(withText(R.string.notification_permission_explanation)).check(matches(isDisplayed()))
+            onView(withText(R.string.save_anyway)).check(matches(isDisplayed()))
+            onView(withText(R.string.fix_permissions)).check(matches(isDisplayed()))
         }
     }
 
