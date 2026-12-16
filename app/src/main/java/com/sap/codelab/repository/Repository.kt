@@ -21,6 +21,7 @@ internal object Repository : IMemoRepository {
     }
 
     @WorkerThread
+    @Synchronized
     override fun saveMemo(memo: Memo): Long {
         val id = database.getMemoDao().insert(memo)
         onChanged()
@@ -38,16 +39,19 @@ internal object Repository : IMemoRepository {
 
     override fun observeAll() = database.getMemoDao().observeAll()
 
+    @Synchronized
     override fun complete(id: Long) {
         database.getMemoDao().complete(id)
         onChanged()
     }
 
+    @Synchronized
     override fun markNotified(id: Long, timestamp: Long) {
         database.getMemoDao().markNotified(id, timestamp)
         onChanged()
     }
 
+    @Synchronized
     override fun delete(id: Long) {
         database.getMemoDao().delete(id)
         onChanged()
