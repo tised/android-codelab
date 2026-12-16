@@ -27,12 +27,28 @@ import java.util.UUID
 import org.junit.Assume.assumeTrue
 import com.sap.codelab.view.create.CreateMemo
 import com.sap.codelab.view.create.CreateMemoViewModel
+import com.sap.codelab.view.create.permissionDialogMessage
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.hamcrest.Matchers.containsString
 
 @RunWith(AndroidJUnit4::class)
 class ReminderScreensTest {
+    @Test fun permissionExplanationKeepsTheNextFixAndAdditionalNotificationWarning() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val backgroundMessage = context.getString(R.string.reminders_background_permission)
+        val message = permissionDialogMessage(context, R.string.reminders_background_permission, true)
+        assertTrue(message.contains(backgroundMessage))
+        assertTrue(message.contains("Notifications are also unavailable"))
+        assertFalse(permissionDialogMessage(context, R.string.reminders_background_permission, false)
+            .contains("Notifications are also unavailable"))
+        assertEquals(context.getString(R.string.notification_permission_explanation),
+            permissionDialogMessage(context, R.string.reminders_notification_permission, true))
+        assertTrue(permissionDialogMessage(context, R.string.reminders_notifications_blocked, true)
+            .contains(context.getString(R.string.reminders_notifications_blocked)))
+    }
+
     @Test fun radiusSliderUsesAppGreens() {
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -120,9 +136,44 @@ class ReminderScreensTest {
                 ViewModelProvider(it)[CreateMemoViewModel::class.java].location = MemoLocation(52.52, 13.4)
             }
             onView(withId(R.id.action_save)).perform(click())
-            onView(withText(R.string.notification_permission_explanation)).check(matches(isDisplayed()))
+            onView(withText(containsString("Notifications"))).check(matches(isDisplayed()))
             onView(withText(R.string.save_anyway)).check(matches(isDisplayed()))
             onView(withText(R.string.fix_permissions)).check(matches(isDisplayed()))
+        }
+    }
+
+    @Test fun saveExplainsMissingBackgroundLocation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = context.applicationContext as App
+        assumeTrue("Requires missing background location as the next issue",
+            app.capabilities.missingReason() == R.string.reminders_background_permission)
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            onView(withId(R.id.memo_title)).perform(replaceText("Background location"))
+            onView(withId(R.id.memo_description)).perform(replaceText("Body"))
+            scenario.onActivity {
+                ViewModelProvider(it)[CreateMemoViewModel::class.java].location = MemoLocation(52.52, 13.4)
+            }
+            onView(withId(R.id.action_save)).perform(click())
+            onView(withText(containsString(context.getString(R.string.reminders_background_permission))))
+                .check(matches(isDisplayed()))
+            onView(withText(R.string.fix_permissions)).check(matches(isDisplayed()))
+        }
+    }
+
+    @Test fun detailExplainsMissingBackgroundLocation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val app = context.applicationContext as App
+        assumeTrue("Requires missing background location as the next issue",
+            app.capabilities.missingReason() == R.string.reminders_background_permission)
+        val id = Repository.saveMemo(Memo(0, "Background warning", "Body", 0, 52.52, 13.4))
+        try {
+            ActivityScenario.launch<ViewMemo>(
+                Intent(context, ViewMemo::class.java).putExtra(BUNDLE_MEMO_ID, id)
+            ).use {
+                onView(withText(R.string.reminders_background_permission)).check(matches(isDisplayed()))
+            }
+        } finally {
+            Repository.delete(id)
         }
     }
 
