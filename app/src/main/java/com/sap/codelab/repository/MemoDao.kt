@@ -28,7 +28,7 @@ internal interface MemoDao {
     /**
      * Inserts a new memo. State changes use targeted queries to avoid stale row replacement.
      */
-    @Insert(onConflict = OnConflictStrategy.ABORT)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(memo: Memo): Long
 
     /**

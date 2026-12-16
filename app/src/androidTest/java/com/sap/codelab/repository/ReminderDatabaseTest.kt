@@ -32,10 +32,14 @@ class ReminderDatabaseTest {
             close()
         }
         Room.databaseBuilder(context, Database::class.java, TEST_DATABASE)
-            .addMigrations(Database.MIGRATION_1_3).build().let { database ->
+            .addMigrations(Database.MIGRATION_1_2).build().let { database ->
             try {
                 val dao = database.getMemoDao()
                 val legacy = requireNotNull(dao.getMemoById(1))
+                assertEquals(2, database.openHelper.writableDatabase.version)
+                database.openHelper.writableDatabase.query(
+                    "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memo'"
+                ).use { cursor -> assertFalse(cursor.moveToFirst()) }
                 assertEquals("Legacy", legacy.title)
                 assertEquals("Text", legacy.description)
                 assertEquals(42L, legacy.reminderDate)
@@ -95,24 +99,17 @@ class ReminderDatabaseTest {
         }
     }
 
-    @Test fun upgradeFromIntermediateVersionRemovesIndexWithoutDataLoss() {
-        val initial = Room.databaseBuilder(context, Database::class.java, TEST_DATABASE).build()
-        val id = try { initial.getMemoDao().insert(memo()) } finally { initial.close() }
-        context.openOrCreateDatabase(TEST_DATABASE, 0, null).apply {
-            // Reproduce the indexed schema from the earlier implementation commit.
-            execSQL("CREATE UNIQUE INDEX index_memo_creationToken ON memo (creationToken)")
-            version = 2
-            close()
-        }
-        val upgraded = Room.databaseBuilder(context, Database::class.java, TEST_DATABASE)
-            .addMigrations(Database.MIGRATION_2_3).build()
+    @Test fun insertingAnExistingIdRetainsOriginalReplaceBehavior() {
+        val database = Room.inMemoryDatabaseBuilder(context, Database::class.java).build()
         try {
-            assertNotNull(upgraded.getMemoDao().getMemoById(id))
-            upgraded.openHelper.writableDatabase.query(
-                "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memo'"
-            ).use { cursor -> assertFalse(cursor.moveToFirst()) }
+            val dao = database.getMemoDao()
+            val original = memo().copy(id = 7)
+            dao.insert(original)
+            val replacement = original.copy(title = "Replaced title", radiusMeters = 1000)
+            assertEquals(7L, dao.insert(replacement))
+            assertEquals(listOf(replacement), dao.getAll())
         } finally {
-            upgraded.close()
+            database.close()
         }
     }
 
