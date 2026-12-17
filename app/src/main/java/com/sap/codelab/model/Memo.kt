@@ -39,6 +39,6 @@ internal data class Memo(
         }
 
     val isReminderEligible: Boolean
-        get() = !isDone && notifiedAt == null && location != null &&
+        get() = !isDone && location != null &&
             radiusMeters in ReminderRadius.MIN..ReminderRadius.MAX
 }

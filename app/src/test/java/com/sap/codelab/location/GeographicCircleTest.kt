@@ -17,7 +17,7 @@ class GeographicCircleTest {
         for (radius in listOf(9, 1001)) assertFalse(testMemo().copy(radiusMeters = radius).isReminderEligible)
         assertFalse(testMemo().copy(reminderLatitude = null).isReminderEligible)
         assertFalse(testMemo().copy(isDone = true).isReminderEligible)
-        assertFalse(testMemo().copy(notifiedAt = 123).isReminderEligible)
+        assertTrue(testMemo().copy(notifiedAt = 123).isReminderEligible)
     }
 
     @Test fun circlesUseMetersIncludingAtDatelineAndNearPoles() {

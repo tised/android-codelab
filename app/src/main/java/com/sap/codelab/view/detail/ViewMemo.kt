@@ -136,7 +136,6 @@ internal class ViewMemo : AppCompatActivity() {
         val candidates = reminderCandidates(model.memos.value.orEmpty())
         val message = when {
             memo.isDone -> R.string.reminder_completed
-            memo.notifiedAt != null -> R.string.reminder_delivered
             memo.location == null -> R.string.reminder_no_location
             missing != null -> missing
             candidates.indexOfFirst { it.id == memo.id } >= MAX_ACTIVE_REMINDERS -> R.string.reminder_pending

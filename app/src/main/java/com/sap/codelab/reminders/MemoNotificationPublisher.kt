@@ -52,7 +52,7 @@ internal class MemoNotificationPublisher(private val context: Context) : Reminde
             .setSmallIcon(R.drawable.ic_location_notification)
             .setContentTitle(memo.title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(pending).setAutoCancel(true).setOnlyAlertOnce(true).build())
+            .setContentIntent(pending).setAutoCancel(true).build())
         return true
     }
 

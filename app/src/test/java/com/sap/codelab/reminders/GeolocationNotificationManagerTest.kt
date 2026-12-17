@@ -35,7 +35,7 @@ class GeolocationNotificationManagerTest {
     }
     private fun manager() = GeolocationNotificationManager(repository, gateway, notifications, store) { missing }
 
-    @Test fun capacityIsOldestFirstAndPromotesAfterDelivery() = runTest {
+    @Test fun capacityIsOldestFirstAndPromotesAfterCompletion() = runTest {
         (101L downTo 1).forEach { repository.rows[it] = testMemo(it) }
         val manager = manager()
         manager.reconcile()
@@ -44,9 +44,32 @@ class GeolocationNotificationManagerTest {
         assertEquals(listOf(1L), notifications.posts)
         assertNotNull(repository.getMemoById(1)?.notifiedAt)
         assertFalse(requireNotNull(repository.getMemoById(1)).isDone)
-        assertEquals((2L..101).toList(), gateway.active.keys.sorted())
+        assertEquals((1L..100).toList(), gateway.active.keys.sorted())
         manager.reconcile(enteredIds = listOf(1))
-        assertEquals(1, notifications.posts.size)
+        assertEquals(listOf(1L, 1L), notifications.posts)
+        repository.complete(1)
+        manager.reconcile()
+        assertEquals((2L..101).toList(), gateway.active.keys.sorted())
+    }
+
+    @Test fun previouslyDeliveredReminderIsReactivatedAndAlertsAgain() = runTest {
+        repository.rows[1] = testMemo().copy(notifiedAt = 123)
+        store.setPosted(setOf(1))
+        manager().reconcile()
+        assertTrue(1L in gateway.active)
+        assertEquals(listOf(1L), gateway.added)
+        val restartedManager = manager()
+        restartedManager.reconcile(enteredIds = listOf(1))
+        restartedManager.reconcile(enteredIds = listOf(1))
+        assertEquals(listOf(1L, 1L), notifications.posts)
+        assertEquals(123L, repository.getMemoById(1)?.notifiedAt)
+        assertTrue(1L in gateway.active)
+        assertEquals(listOf(1L), gateway.added)
+        repository.delete(1)
+        restartedManager.reconcile(enteredIds = listOf(1))
+        assertEquals(listOf(1L, 1L), notifications.posts)
+        assertTrue(gateway.active.isEmpty())
+        assertTrue(1L in notifications.cancelled)
     }
 
     @Test fun repeatedReconcileIsIdempotentButRebootForcesRegistration() = runTest {
@@ -76,7 +99,7 @@ class GeolocationNotificationManagerTest {
         assertTrue(store.registrations().isEmpty())
     }
 
-    @Test fun blockedNotificationsDoNotConsumeOneShot() = runTest {
+    @Test fun blockedNotificationsDoNotMarkDeliveryAndCanAlertLater() = runTest {
         repository.rows[1] = testMemo()
         val manager = manager()
         manager.reconcile()
@@ -137,7 +160,7 @@ class GeolocationNotificationManagerTest {
         val memos = (1L..100).map(::testMemo) +
             testMemo(101).copy(isDone = true) + testMemo(102).copy(notifiedAt = 1) +
             testMemo(103).copy(reminderLongitude = null)
-        assertEquals(100, reminderCandidates(memos).size)
+        assertEquals(101, reminderCandidates(memos).size)
         repository.rows.putAll((1L..3).associateWith(::testMemo))
         manager().reconcile(enteredIds = listOf(1, 2, 3))
         assertEquals(listOf(1L, 2L, 3L), notifications.posts)

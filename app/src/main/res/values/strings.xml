@@ -35,7 +35,6 @@
     <string name="fix_permissions">Fix permissions</string>
     <string name="reminder_no_location">This memo has no reminder location.</string>
     <string name="reminder_completed">Memo completed. Reminder stopped.</string>
-    <string name="reminder_delivered">Arrival reminder already delivered.</string>
     <string name="reminder_pending">Reminder pending: all 100 active reminder slots are in use.</string>
     <string name="reminder_ready">Arrival reminder saved. Activation runs in the background.</string>
     <string name="delete_memo">Delete memo</string>

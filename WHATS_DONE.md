@@ -21,11 +21,13 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   separately, with instructions to choose "Allow all the time" in location permissions.
 - Detail shows the saved location/radius read-only. Delete requires confirmation. Completing or
   deleting a memo stops its reminder and removes its posted notification through background cleanup.
-- A reminder fires once per memo, including if already inside when it becomes active. It does not
-  mark the memo completed. Notifications show its title, the first 140 Unicode code points of its
-  text (no added ellipsis), and a location icon. Tapping opens detail with a Home back stack.
+- A reminder fires on each detected entry, including if already inside when it becomes active.
+  Previously delivered reminders are eligible again. Delivery does not mark the memo completed.
+  Notifications show its title, the first 140 Unicode code points of its text (no added ellipsis),
+  and a location icon. Each entry can alert again even if the notification remains visible.
+  Tapping opens detail with a Home back stack.
 - Up to 100 eligible reminders are monitored. Additional reminders wait oldest-first and activate
-  when delivery, completion, or deletion frees a slot. The overflow snackbar's **Don't show again**
+  when completion or deletion frees a slot. The overflow snackbar's **Don't show again**
   action persists in SharedPreferences; swiping it away does not suppress future sessions.
 - On Save, missing access produces **Save anyway** / **Fix permissions**. Saving anyway retains an
   inactive reminder. The dialog identifies the next issue Fix will address and also warns when
@@ -51,7 +53,7 @@ All third-party location/map types stay behind app-owned boundaries:
 - `location/MemoMapController`: embedded map lifecycle, selection, and geographic radius display.
 - `reminders/GeofenceGateway`: Google Play services geofence registration/removal.
 - `reminders/MemoNotificationPublisher`: Android notification channel, content, and navigation.
-- `reminders/GeolocationNotificationManager`: eligibility, one-shot delivery, cleanup, and the 100-slot queue.
+- `reminders/GeolocationNotificationManager`: eligibility, repeat-on-entry delivery, cleanup, and the 100-slot queue.
 - `reminders/ReminderReconcileWorker`: persistent, serialized WorkManager requests with bounded
   backoff retries. It does not poll device location.
 - `reminders/GeofenceTransitionReceiver`: one receiver for arrival, reboot, package replacement, and
@@ -66,9 +68,8 @@ A saved creation token deduplicates save retries within the synchronized reposit
 The DAO retains the original `OnConflictStrategy.REPLACE` insert policy; completion and delivery
 still use targeted updates instead of replacing stale memo snapshots.
 
-**Future repeat-on-entry mode:** `notifiedAt` is intentionally independent of `isDone`. Repeat mode
-would keep ENTER geofences registered and change the delivery eligibility rule instead of marking
-memos completed; no speculative repeat-mode settings or framework are included now.
+`notifiedAt` retains the first successful delivery time for compatibility; it no longer prevents
+subsequent entries from triggering reminders.
 
 ## Platform limitations
 
@@ -82,8 +83,8 @@ memos completed; no speculative repeat-mode settings or framework are included n
   guaranteed recovery until the user launches it again. Reboot restoration runs after unlock.
   Uninstalling or clearing app data removes local memos.
 - Notification posting and database writes cannot be one atomic transaction. Stable notification
-  identities, serialized processing, and persisted delivery state prevent normal duplicate alerts,
-  but arbitrary crashes in that small window cannot provide mathematically exact-once delivery.
+  identities replace the previous notification for a memo, but duplicate events or retries can
+  produce additional alerts.
 - Maps use Web Mercator; coordinates near the geographic poles are displayed at the projection edge.
   There is no bulk/offline tile download or guarantee of offline geofence detection.
 
@@ -96,7 +97,7 @@ Use JDK 21 and an Android SDK with API/build tools 36:
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Unit coverage includes radius/coordinate boundaries, geographic circle distances, one-shot
+Unit coverage includes radius/coordinate boundaries, geographic circle distances, repeat-on-entry
 eligibility, duplicate/stale events, the 100/101-reminder boundary and promotion, registration/removal
 failures, permission-related save states, save deduplication, notification content/navigation, and
 the warning preference. Instrumentation covers migrations, fractional coordinate persistence,
@@ -109,13 +110,14 @@ For end-to-end geofence acceptance on a Google Play-enabled emulator/device:
    app's Fix permissions flow. Save a memo at a known map coordinate.
 2. Move outside its radius, background the app, then enter the radius. In the emulator, use Extended
    Controls > Location, or `adb emu geo fix LONGITUDE LATITUDE`. Allow for provider delivery latency.
-3. Check title, the 140-code-point excerpt, icon, notification tap/back navigation, and no second
-   alert for the same memo. Check that the memo remains open.
+3. Check title, the 140-code-point excerpt, icon, and notification tap/back navigation. Leave the
+   radius and re-enter; check for another alert, including while the first notification is visible.
+   Check that the memo remains open.
 4. Repeat with a fresh memo after ordinary process death (`adb shell am kill com.sap.codelab` while
    backgrounded) and after reboot/unlock, without force-stopping or clearing the app.
 5. Deny/re-enable permissions or block/unblock the channel; verify Save anyway and automatic saving
    after returning from Settings. Check low-radius accuracy on real hardware rather than assuming
    emulator success proves it.
 6. With more than 100 eligible memos, verify the pending warning, temporary dismissal, persistent
-   opt-out, and promotion after completion/deletion/delivery. Completed or already-notified memos
-   must not count toward the limit.
+   opt-out, and promotion after completion/deletion. Completed memos must not count toward the limit;
+   previously notified memos remain eligible.

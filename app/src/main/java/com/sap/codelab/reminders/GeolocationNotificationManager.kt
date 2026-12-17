@@ -29,7 +29,9 @@ internal class GeolocationNotificationManager(
                         val memo = repository.getMemoById(id)
                         if (memo?.isReminderEligible == true) {
                             store.setPosted(store.posted() + id)
-                            if (notifications.post(memo)) repository.markNotified(id, System.currentTimeMillis())
+                            if (notifications.post(memo) && memo.notifiedAt == null) {
+                                repository.markNotified(id, System.currentTimeMillis())
+                            }
                         }
                     }
                 }
