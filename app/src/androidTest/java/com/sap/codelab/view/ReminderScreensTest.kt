@@ -169,12 +169,42 @@ class ReminderScreensTest {
         val app = context.applicationContext as App
         assumeTrue("Requires missing background location as the next issue",
             app.capabilities.missingReason() == R.string.reminders_background_permission)
-        val id = Repository.saveMemo(Memo(0, "Background warning", "Body", 0, 52.52, 13.4))
+        val id = Repository.saveMemo(Memo(0, "Background warning", "Body", 0, 52.52, 13.4,
+            notifiedAt = 123))
         try {
             ActivityScenario.launch<ViewMemo>(
                 Intent(context, ViewMemo::class.java).putExtra(BUNDLE_MEMO_ID, id)
             ).use {
                 onView(withText(R.string.reminders_background_permission)).check(matches(isDisplayed()))
+                onView(withId(R.id.fix_reminder)).check(matches(isDisplayed()))
+            }
+        } finally {
+            Repository.delete(id)
+        }
+    }
+
+    @Test fun detailUpFinishesActivityAfterRecreation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val id = Repository.saveMemo(Memo(0, "Up navigation", "Body", 0, 52.52, 13.4))
+        try {
+            ActivityScenario.launch<ViewMemo>(
+                Intent(context, ViewMemo::class.java).putExtra(BUNDLE_MEMO_ID, id)
+            ).use { scenario ->
+                waitFor {
+                    var loaded = false
+                    scenario.onActivity {
+                        loaded = it.findViewById<TextInputEditText>(R.id.memo_title).text.toString() == "Up navigation"
+                    }
+                    loaded
+                }
+                scenario.recreate()
+                scenario.onActivity { activity ->
+                    val toolbar = activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
+                    assertNotNull(toolbar.navigationIcon)
+                }
+                onView(withContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description))
+                    .perform(click())
+                waitFor { scenario.state == androidx.lifecycle.Lifecycle.State.DESTROYED }
             }
         } finally {
             Repository.delete(id)

@@ -43,6 +43,7 @@ internal class ViewMemo : AppCompatActivity() {
         setContentView(binding.root)
         binding.root.applySystemInsets()
         setSupportActionBar(binding.toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
         model = ViewModelProvider(this)[ViewMemoViewModel::class.java]
         permissions = ReminderPermissionController(this, app.capabilities,
             onReady = { ReminderReconcileWorker.enqueue(this); renderStatus() },
@@ -96,6 +97,11 @@ internal class ViewMemo : AppCompatActivity() {
         menu.findItem(R.id.action_delete)?.isEnabled = current != null &&
             model.deleteState.value !in setOf(DeleteState.DELETING, DeleteState.DELETED)
         return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onSupportNavigateUp(): Boolean {
+        finish()
+        return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
