@@ -47,4 +47,5 @@
     <string name="current_location_unavailable">Current location is unavailable. You can still select a location on the map.</string>
     <string name="notification_permission_explanation">Notifications will not appear unless you allow notifications for this app. You can save the memo anyway and enable notifications later.</string>
     <string name="reminder_additional_notification_warning">%1$s\n\nNotifications are also unavailable. Notifications will not appear until you enable them.</string>
+    <string name="reminder_notification_first_warning">%1$s\n\nNotifications are also unavailable. Fix permissions will request notification access first.</string>
 </resources>

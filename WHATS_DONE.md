@@ -33,8 +33,11 @@ The original Activities, ViewModels, and Room repository are retained. The app t
 - On Save, missing access produces **Save anyway** / **Fix permissions**. Saving anyway retains an
   inactive reminder. The dialog identifies the next issue Fix will address and also warns when
   notifications are unavailable. Fix requests foreground precise location, background location, and notification
-  access as supported by the Android version; previously requested access goes to Settings. Returning
-  with all required access completes the pending save automatically. Cancellation retains the draft.
+  access as supported by the Android version. A runtime permission can be requested again after an
+  ordinary denial; previously requested permissions without a system rationale use Settings.
+  On Android 11+, background location requires Settings. If notification permission is also missing,
+  Fix requests it first; the user must select Fix again before background-location Settings opens.
+  Returning with all required access completes the pending save automatically. Cancellation retains the draft.
 - Existing memos are preserved. Legacy placeholder coordinates are migrated to an absent location,
   rather than creating reminders at `(0, 0)`. Newly selected `(0, 0)` is valid. Room schema export
   remains disabled and no entity indexes are declared. Migration tests construct legacy SQLite

@@ -1,5 +1,6 @@
 package com.sap.codelab.reminders
 
+import android.util.Log
 import com.sap.codelab.model.Memo
 import com.sap.codelab.repository.IMemoRepository
 import kotlinx.coroutines.sync.Mutex
@@ -55,6 +56,7 @@ internal class GeolocationNotificationManager(
             // A process can die between the provider call and its acknowledgement.
             // Persist attempted IDs first so a later reconcile can also remove uncertain registrations.
             additions.forEach { store.remember(it, confirmed = false) }
+            Log.d("MemoReminders", "reconcile: $additions")
             gateway.add(additions)
             additions.forEach { store.remember(it, confirmed = true) }
             missing

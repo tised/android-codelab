@@ -36,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.allOf
+import org.hamcrest.Matchers.not
 
 @RunWith(AndroidJUnit4::class)
 class ReminderScreensTest {
@@ -242,6 +243,9 @@ class ReminderScreensTest {
     }
 
     @Test fun saveWithoutLocationShowsValidationAndKeepsTheForm() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue("Requires precise location permission",
+            (context.applicationContext as App).capabilities.hasPreciseLocation())
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             onView(withId(R.id.memo_title)).perform(replaceText("No location"))
             onView(withId(R.id.memo_description)).perform(replaceText("Still not a reminder"))
@@ -255,6 +259,26 @@ class ReminderScreensTest {
             }
         }
 
+    }
+
+    @Test fun saveWithoutLocationPermissionShowsPermissionError() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue("Requires denied precise location permission",
+            !(context.applicationContext as App).capabilities.hasPreciseLocation())
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            onView(withId(R.id.memo_title)).perform(replaceText("Needs permission"))
+            onView(withId(R.id.memo_description)).perform(replaceText("Draft note"))
+            onView(withId(R.id.action_save)).perform(click())
+            onView(withId(com.google.android.material.R.id.snackbar_text))
+                .check(matches(withText(R.string.map_location_permission_required)))
+                .check(matches(not(withText(R.string.memo_location_required))))
+            scenario.onActivity { activity ->
+                assertFalse(activity.isFinishing)
+                assertNull(ViewModelProvider(activity)[CreateMemoViewModel::class.java].location)
+                assertEquals("Needs permission",
+                    activity.findViewById<TextInputEditText>(R.id.memo_title).text.toString())
+            }
+        }
     }
 
     @Test fun saveAnywayPersistsAnInactiveMemoAndFinishesAfterCommit() {

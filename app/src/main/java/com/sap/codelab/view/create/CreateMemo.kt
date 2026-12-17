@@ -25,13 +25,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal fun permissionDialogMessage(context: Context, reason: Int?, notificationMissing: Boolean): String {
+internal fun permissionDialogMessage(
+    context: Context,
+    reason: Int?,
+    notificationMissing: Boolean,
+    notificationPermissionMissing: Boolean = false
+): String {
     if (reason == R.string.reminders_notification_permission) {
         return context.getString(R.string.notification_permission_explanation)
     }
     val message = context.getString(R.string.reminder_permission_explanation,
         context.getString(reason ?: R.string.reminders_registration_error))
-    return if (notificationMissing) context.getString(R.string.reminder_additional_notification_warning, message)
+    return if (notificationPermissionMissing && reason == R.string.reminders_background_permission) {
+        context.getString(R.string.reminder_notification_first_warning, message)
+    } else if (notificationMissing) context.getString(R.string.reminder_additional_notification_warning, message)
     else message
 }
 
@@ -196,7 +203,9 @@ internal class CreateMemo : AppCompatActivity() {
         content.memoTitleContainer.error = if (model.title.isBlank()) getString(R.string.memo_title_empty_error) else null
         content.memoDescriptionContainer.error = if (model.description.isBlank()) getString(R.string.memo_text_empty_error) else null
         if (model.location == null) {
-            Snackbar.make(binding.root, R.string.memo_location_required, Snackbar.LENGTH_LONG).show()
+            val message = if (app.capabilities.hasPreciseLocation()) R.string.memo_location_required
+                else R.string.map_location_permission_required
+            Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
         }
         if (model.isMemoValid()) model.requestSave(app.capabilities.missingReason() == null)
         return true
@@ -216,7 +225,9 @@ internal class CreateMemo : AppCompatActivity() {
         permissionDialog = AlertDialog.Builder(this)
             .setTitle(R.string.reminder_inactive_title)
             .setMessage(permissionDialogMessage(this, app.capabilities.missingReason(),
-                app.capabilities.notificationPermissionMissing()))
+                app.capabilities.notificationPermissionMissing(),
+                android.os.Build.VERSION.SDK_INT >= 33 &&
+                    !app.capabilities.granted(android.Manifest.permission.POST_NOTIFICATIONS)))
             .setNegativeButton(R.string.save_anyway) { _, _ -> model.saveMemo() }
             .setPositiveButton(R.string.fix_permissions) { _, _ ->
                 model.awaitPermissions()

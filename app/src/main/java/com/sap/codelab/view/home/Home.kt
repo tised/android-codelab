@@ -27,6 +27,7 @@ import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
 import com.sap.codelab.view.detail.ViewMemo
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
  * The main activity of the app. Shows a list of recorded memos and lets the user add new memos.
@@ -40,6 +41,7 @@ internal class Home : AppCompatActivity() {
     private var capacityWarningShown = false
     private var shownReminderProblem: Int? = null
     private var reminderSnackbar: Snackbar? = null
+    private val reminderWarningRefresh = MutableStateFlow(0)
     private lateinit var warnings: ReminderPreferences
     private lateinit var permissions: ReminderPermissionController
 
@@ -55,7 +57,11 @@ internal class Home : AppCompatActivity() {
         val app = application as App
         permissions = ReminderPermissionController(this, app.capabilities,
             onReady = { ReminderReconcileWorker.enqueue(this) },
-            onIncomplete = { ReminderReconcileWorker.enqueue(this) })
+            onIncomplete = {
+                shownReminderProblem = null
+                reminderWarningRefresh.value++
+                ReminderReconcileWorker.enqueue(this)
+            })
 
         // Setup the adapter and the recycler view
         setupRecyclerView(initializeAdapter())
@@ -67,7 +73,7 @@ internal class Home : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    combine(model.allMemos, app.reminderStatus) { memos, status ->
+                    combine(model.allMemos, app.reminderStatus, reminderWarningRefresh) { memos, status, _ ->
                         val eligible = reminderCandidates(memos)
                         val locationMissing = app.capabilities.locationPermissionMissing()
                         val problem = reminderWarning(eligible.isNotEmpty(),

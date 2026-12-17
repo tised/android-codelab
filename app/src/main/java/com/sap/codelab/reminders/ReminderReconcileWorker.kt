@@ -19,6 +19,7 @@ internal class ReminderReconcileWorker(context: Context, parameters: WorkerParam
     CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
         val app = applicationContext as App
+        Log.d("MemoReminders", "doWork: force=${inputData.getBoolean("force", false)} entered=${inputData.getLongArray("entered")?.joinToString()}")
         return try {
             app.reminderStatus.value = app.reminders.reconcile(
                 force = inputData.getBoolean("force", false),
