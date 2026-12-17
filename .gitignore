@@ -9,3 +9,6 @@
 .externalNativeBuild
 .idea
 app/local.properties
+
+# Personal local implementation notes
+/local-notes/
