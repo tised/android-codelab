@@ -31,6 +31,7 @@
     <string name="memo_location_required">Choose a reminder location on the map.</string>
     <string name="memo_choose_location">Tap the map to select a reminder location.</string>
     <string name="location_coordinates">Location: %1$.5f, %2$.5f</string>
+    <string name="center_on_current_location">Center on current location</string>
     <string name="radius_meters">Radius: %1$d m</string>
     <string name="reminder_radius">Reminder radius</string>
     <string name="reminder_inactive_title">Reminder not enabled</string>

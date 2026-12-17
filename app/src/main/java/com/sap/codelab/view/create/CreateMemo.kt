@@ -59,6 +59,7 @@ internal class CreateMemo : AppCompatActivity() {
     private var mapState: Bundle? = null
     private var initialCenterAttempted = false
     private var locationRequest: Job? = null
+    private var recenterRequest: Job? = null
     private var mapReady = false
     private var initialLocationPending = false
 
@@ -92,6 +93,7 @@ internal class CreateMemo : AppCompatActivity() {
         content.memoDescription.setText(model.description)
         content.memoTitle.doAfterTextChanged { model.title = it.toString() }
         content.memoDescription.doAfterTextChanged { model.description = it.toString() }
+        content.recenterCurrentLocation.setOnClickListener { recenterOnCurrentLocation() }
         content.radiusSlider.value = model.radius.toFloat()
         content.radiusSlider.setLabelFormatter { getString(R.string.radius_meters, it.toInt()) }
         content.radiusSlider.addOnChangeListener { _, value, fromUser ->
@@ -131,6 +133,7 @@ internal class CreateMemo : AppCompatActivity() {
         val content = binding.contentCreateMemo
         val granted = capabilities.hasPreciseLocation()
         val shouldLocate = granted && !initialCenterAttempted && model.location == null
+        content.recenterCurrentLocation.visibility = if (granted) View.VISIBLE else View.GONE
         if (shouldLocate) initialLocationPending = true
         content.memoMapFrame.visibility = if (granted) View.VISIBLE else View.GONE
         content.mapPermissionMessage.visibility = if (granted) View.GONE else View.VISIBLE
@@ -141,6 +144,7 @@ internal class CreateMemo : AppCompatActivity() {
         if (!granted) {
             if (locationRequest?.isActive == true) initialCenterAttempted = false
             locationRequest?.cancel()
+            recenterRequest?.cancel()
             initialLocationPending = false
             updateMapLoading()
             return
@@ -156,6 +160,7 @@ internal class CreateMemo : AppCompatActivity() {
                 },
                 onInteraction = {
                     locationRequest?.cancel()
+                    recenterRequest?.cancel()
                     initialCenterAttempted = true
                 },
                 onReady = {
@@ -191,6 +196,59 @@ internal class CreateMemo : AppCompatActivity() {
                 }
                 initialLocationPending = false
                 updateMapLoading()
+            }
+        }
+    }
+
+    private fun recenterOnCurrentLocation() {
+        if (recenterRequest?.isActive == true) return
+        if (!capabilities.hasPreciseLocation()) {
+            updateMapPermission()
+            return
+        }
+        locationRequest?.cancel()
+        initialCenterAttempted = true
+        val button = binding.contentCreateMemo.recenterCurrentLocation
+        button.isEnabled = false
+        recenterRequest = lifecycleScope.launch {
+            try {
+                val provider = currentLocationProvider.get()
+                val lastKnownLocation = try {
+                    withTimeoutOrNull(500) {
+                        provider.getLastKnownLocation()
+                    }
+                } catch (failure: SecurityException) {
+                    Log.w("CreateMemo", "Location permission changed while getting last known location", failure)
+                    updateMapPermission()
+                    null
+                }
+                if (!capabilities.hasPreciseLocation()) {
+                    updateMapPermission()
+                    return@launch
+                }
+                lastKnownLocation?.let { map?.centerOn(it) }
+                val location = try {
+                    withTimeoutOrNull(10_000) {
+                        provider.getCurrentLocation()
+                    }
+                } catch (failure: SecurityException) {
+                    Log.w("CreateMemo", "Location permission changed while recentering", failure)
+                    updateMapPermission()
+                    null
+                }
+                if (!capabilities.hasPreciseLocation()) {
+                    updateMapPermission()
+                    return@launch
+                }
+                if (location == null) {
+                    if (lastKnownLocation == null) {
+                        Snackbar.make(binding.root, R.string.current_location_unavailable, Snackbar.LENGTH_LONG).show()
+                    }
+                } else if (location != lastKnownLocation) {
+                    map?.centerOn(location)
+                }
+            } finally {
+                button.isEnabled = capabilities.hasPreciseLocation()
             }
         }
     }
