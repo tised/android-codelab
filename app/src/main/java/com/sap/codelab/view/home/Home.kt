@@ -107,6 +107,7 @@ internal class Home : AppCompatActivity() {
                 launch { model.error.collect {
                     if (it) {
                         Snackbar.make(binding.root, R.string.memo_update_error, Snackbar.LENGTH_LONG).show()
+                        binding.contentHome.recyclerView.adapter?.notifyDataSetChanged()
                         model.error.value = false
                     }
                 } }

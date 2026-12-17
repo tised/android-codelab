@@ -5,6 +5,7 @@ import android.widget.TextView
 import android.content.Intent
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelProvider
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.Espresso.openActionBarOverflowOrOptionsMenu
@@ -22,6 +23,8 @@ import com.sap.codelab.repository.App
 import com.sap.codelab.repository.Repository
 import com.sap.codelab.view.detail.ViewMemo
 import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
+import com.sap.codelab.view.home.Home
+import com.sap.codelab.view.home.HomeViewModel
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.UUID
 import org.junit.Assume.assumeTrue
@@ -32,6 +35,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.allOf
 
 @RunWith(AndroidJUnit4::class)
 class ReminderScreensTest {
@@ -171,6 +175,36 @@ class ReminderScreensTest {
                 Intent(context, ViewMemo::class.java).putExtra(BUNDLE_MEMO_ID, id)
             ).use {
                 onView(withText(R.string.reminders_background_permission)).check(matches(isDisplayed()))
+            }
+        } finally {
+            Repository.delete(id)
+        }
+    }
+
+    @Test fun completedMemoCanBeReopenedFromShowAll() {
+        val title = "Reopen-${UUID.randomUUID()}"
+        val id = Repository.saveMemo(Memo(0, title, "Body", 0, null, null, isDone = true))
+        try {
+            ActivityScenario.launch(Home::class.java).use { scenario ->
+                onView(withId(R.id.action_show_all)).perform(click())
+                waitFor {
+                    var visible = false
+                    scenario.onActivity { activity ->
+                        val position = ViewModelProvider(activity)[HomeViewModel::class.java]
+                            .allMemos.value.indexOfFirst { it.id == id }
+                        val list = activity.findViewById<RecyclerView>(R.id.recyclerView)
+                        if (position >= 0 && position < (list.adapter?.itemCount ?: 0)) {
+                            list.scrollToPosition(position)
+                            visible = list.findViewHolderForAdapterPosition(position) != null
+                        }
+                    }
+                    visible
+                }
+                val checkbox = allOf(withId(R.id.checkBox), hasSibling(withText(title)))
+                onView(checkbox).check(matches(isChecked())).check(matches(isEnabled())).perform(click())
+                waitFor { Repository.getMemoById(id)?.isDone == false }
+                onView(withId(R.id.action_show_open)).perform(click())
+                onView(checkbox).check(matches(isNotChecked()))
             }
         } finally {
             Repository.delete(id)

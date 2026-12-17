@@ -43,8 +43,8 @@ internal object Repository : IMemoRepository {
     override fun observeAll() = database.getMemoDao().observeAll()
 
     @Synchronized
-    override fun complete(id: Long) {
-        database.getMemoDao().complete(id)
+    override fun setCompleted(id: Long, isDone: Boolean) {
+        database.getMemoDao().setCompleted(id, isDone)
         onChanged()
     }
 

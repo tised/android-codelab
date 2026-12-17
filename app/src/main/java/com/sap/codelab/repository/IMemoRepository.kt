@@ -29,7 +29,7 @@ internal interface IMemoRepository {
     fun getMemoById(id: Long): Memo?
 
     fun observeAll(): Flow<List<Memo>>
-    fun complete(id: Long)
+    fun setCompleted(id: Long, isDone: Boolean)
     fun markNotified(id: Long, timestamp: Long)
     fun delete(id: Long)
 }

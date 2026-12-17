@@ -34,9 +34,7 @@ internal class MemoViewHolder(private val binding: RecyclerviewMemoBinding) : Re
         binding.checkBox.apply {
             setOnCheckedChangeListener(null)
             isChecked = memo.isDone
-            // We only let the user edit the checkbox if the item has not been marked as "done"
-            isEnabled = !memo.isDone
-            // We need the memo if the user ticks the checkbox, so we can update the memo
+            // The listener needs the memo associated with this checkbox.
             tag = memo
             setOnCheckedChangeListener(onCheckboxChanged)
         }

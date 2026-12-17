@@ -7,9 +7,14 @@ import androidx.lifecycle.viewModelScope
 import com.sap.codelab.model.Memo
 import com.sap.codelab.R
 import com.sap.codelab.repository.Repository
+import com.sap.codelab.repository.IMemoRepository
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal fun reminderWarning(
     hasEligibleMemos: Boolean,
@@ -27,10 +32,14 @@ internal fun reminderWarning(
     }
 }
 
-internal class HomeViewModel : ViewModel() {
+internal class HomeViewModel @JvmOverloads constructor(
+    private val repository: IMemoRepository = Repository,
+    private val io: CoroutineDispatcher = Dispatchers.IO
+) : ViewModel() {
     private val showAll = MutableStateFlow(false)
+    private val completionUpdates = Mutex()
     val error = MutableStateFlow(false)
-    val allMemos = Repository.observeAll().catch { failure ->
+    val allMemos = repository.observeAll().catch { failure ->
         if (failure !is SQLiteException) throw failure
         Log.e("Home", "Could not load memos", failure)
         error.value = true
@@ -43,12 +52,13 @@ internal class HomeViewModel : ViewModel() {
     fun loadOpenMemos() { showAll.value = false }
 
     fun updateMemo(memo: Memo, isChecked: Boolean) {
-        if (!isChecked) return
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch {
             try {
-                Repository.complete(memo.id)
+                completionUpdates.withLock {
+                    withContext(io) { repository.setCompleted(memo.id, isChecked) }
+                }
             } catch (failure: SQLiteException) {
-                Log.e("Home", "Could not complete memo", failure)
+                Log.e("Home", "Could not update memo completion", failure)
                 error.value = true
             }
         }

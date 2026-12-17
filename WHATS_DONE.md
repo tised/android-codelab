@@ -21,6 +21,7 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   separately, with instructions to choose "Allow all the time" in location permissions.
 - Detail shows the saved location/radius read-only. Delete requires confirmation. Completing or
   deleting a memo stops its reminder and removes its posted notification through background cleanup.
+  In Show All, unchecking a completed memo reopens it and makes its reminder eligible again.
 - A reminder fires on each detected entry, including if already inside when it becomes active.
   Previously delivered reminders are eligible again. Delivery does not mark the memo completed.
   Notifications show its title, the first 140 Unicode code points of its text (no added ellipsis),

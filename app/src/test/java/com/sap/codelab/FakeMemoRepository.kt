@@ -8,6 +8,7 @@ internal class FakeMemoRepository(initial: List<Memo> = emptyList()) : IMemoRepo
     val rows = initial.associateBy { it.id }.toMutableMap()
     private val flow = MutableStateFlow(initial)
     var beforeSave: () -> Unit = {}
+    var beforeSetCompleted: () -> Unit = {}
 
     override fun saveMemo(memo: Memo): Long {
         beforeSave()
@@ -23,7 +24,11 @@ internal class FakeMemoRepository(initial: List<Memo> = emptyList()) : IMemoRepo
     override fun getOpen() = getAll().filterNot { it.isDone }
     override fun getMemoById(id: Long) = rows[id]
     override fun observeAll() = flow
-    override fun complete(id: Long) { rows[id]?.let { rows[id] = it.copy(isDone = true) }; emit() }
+    override fun setCompleted(id: Long, isDone: Boolean) {
+        beforeSetCompleted()
+        rows[id]?.let { rows[id] = it.copy(isDone = isDone) }
+        emit()
+    }
     override fun markNotified(id: Long, timestamp: Long) {
         rows[id]?.takeIf { !it.isDone && it.notifiedAt == null }?.let { rows[id] = it.copy(notifiedAt = timestamp) }
         emit()

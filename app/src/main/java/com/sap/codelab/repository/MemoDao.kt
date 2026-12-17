@@ -43,8 +43,8 @@ internal interface MemoDao {
     @Query("SELECT * FROM memo ORDER BY id")
     fun observeAll(): Flow<List<Memo>>
 
-    @Query("UPDATE memo SET isDone = 1 WHERE id = :id")
-    fun complete(id: Long)
+    @Query("UPDATE memo SET isDone = :isDone WHERE id = :id")
+    fun setCompleted(id: Long, isDone: Boolean)
 
     @Query("UPDATE memo SET notifiedAt = :timestamp WHERE id = :id AND isDone = 0 AND notifiedAt IS NULL")
     fun markNotified(id: Long, timestamp: Long)

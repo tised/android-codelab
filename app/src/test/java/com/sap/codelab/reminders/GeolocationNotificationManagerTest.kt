@@ -47,7 +47,7 @@ class GeolocationNotificationManagerTest {
         assertEquals((1L..100).toList(), gateway.active.keys.sorted())
         manager.reconcile(enteredIds = listOf(1))
         assertEquals(listOf(1L, 1L), notifications.posts)
-        repository.complete(1)
+        repository.setCompleted(1, true)
         manager.reconcile()
         assertEquals((2L..101).toList(), gateway.active.keys.sorted())
     }
@@ -72,6 +72,25 @@ class GeolocationNotificationManagerTest {
         assertTrue(1L in notifications.cancelled)
     }
 
+    @Test fun reopeningDeliveredMemoRestoresReminderAndAllowsAnotherEntry() = runTest {
+        repository.rows[1] = testMemo().copy(notifiedAt = 123)
+        val manager = manager()
+        manager.reconcile()
+        manager.reconcile(enteredIds = listOf(1))
+        repository.setCompleted(1, true)
+        manager.reconcile(enteredIds = listOf(1))
+        assertTrue(gateway.active.isEmpty())
+        assertEquals(listOf(1L), notifications.posts)
+        assertTrue(1L in notifications.cancelled)
+
+        repository.setCompleted(1, false)
+        manager.reconcile()
+        assertTrue(1L in gateway.active)
+        manager.reconcile(enteredIds = listOf(1))
+        assertEquals(listOf(1L, 1L), notifications.posts)
+        assertEquals(123L, repository.getMemoById(1)?.notifiedAt)
+    }
+
     @Test fun repeatedReconcileIsIdempotentButRebootForcesRegistration() = runTest {
         repository.rows[1] = testMemo()
         val manager = manager()
@@ -89,8 +108,8 @@ class GeolocationNotificationManagerTest {
         val manager = manager()
         manager.reconcile()
         manager.reconcile(enteredIds = listOf(1))
-        repository.complete(1)
-        repository.complete(2)
+        repository.setCompleted(1, true)
+        repository.setCompleted(2, true)
         repository.delete(3)
         manager.reconcile(enteredIds = listOf(1, 2, 3, 404))
         assertEquals(listOf(1L), notifications.posts)
