@@ -8,8 +8,8 @@ import androidx.work.await
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
 import com.google.android.gms.location.GeofencingEvent
-import com.sap.codelab.utils.coroutines.ScopeProvider
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -46,7 +46,7 @@ internal class GeofenceTransitionReceiver : BroadcastReceiver() {
 
     private fun finishAfterEnqueue(context: Context, force: Boolean = false, entered: LongArray = longArrayOf()) {
         val result = goAsync()
-        ScopeProvider.application.launch(Dispatchers.IO) {
+        CoroutineScope(Dispatchers.IO).launch {
             try {
                 withTimeout(8_000) {
                     ReminderReconcileWorker.enqueue(context, force, entered).await()

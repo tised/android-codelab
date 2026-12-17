@@ -18,7 +18,10 @@ import com.sap.codelab.reminders.MAX_ACTIVE_REMINDERS
 import com.sap.codelab.reminders.ReminderPreferences
 import com.sap.codelab.reminders.ReminderReconcileWorker
 import com.sap.codelab.reminders.reminderCandidates
-import com.sap.codelab.repository.App
+import com.sap.codelab.reminders.ReminderCapabilities
+import com.sap.codelab.reminders.ReminderStatus
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import com.sap.codelab.view.create.ReminderPermissionController
 import com.sap.codelab.databinding.ActivityHomeBinding
 import com.sap.codelab.model.Memo
@@ -32,8 +35,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 /**
  * The main activity of the app. Shows a list of recorded memos and lets the user add new memos.
  */
+@AndroidEntryPoint
 internal class Home : AppCompatActivity() {
 
+    @Inject lateinit var capabilities: ReminderCapabilities
+    @Inject lateinit var reminderStatus: ReminderStatus
+    @Inject lateinit var warnings: ReminderPreferences
     private lateinit var binding: ActivityHomeBinding
     private lateinit var model: HomeViewModel
     private lateinit var menuItemShowAll: MenuItem
@@ -42,7 +49,6 @@ internal class Home : AppCompatActivity() {
     private var shownReminderProblem: Int? = null
     private var reminderSnackbar: Snackbar? = null
     private val reminderWarningRefresh = MutableStateFlow(0)
-    private lateinit var warnings: ReminderPreferences
     private lateinit var permissions: ReminderPermissionController
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,10 +58,8 @@ internal class Home : AppCompatActivity() {
         binding.root.applySystemInsets()
         setSupportActionBar(binding.toolbar)
         model = ViewModelProvider(this)[HomeViewModel::class.java]
-        warnings = ReminderPreferences(this)
         capacityWarningShown = savedInstanceState?.getBoolean("capacityWarningShown") ?: false
-        val app = application as App
-        permissions = ReminderPermissionController(this, app.capabilities,
+        permissions = ReminderPermissionController(this, capabilities,
             onReady = { ReminderReconcileWorker.enqueue(this) },
             onIncomplete = {
                 shownReminderProblem = null
@@ -73,11 +77,11 @@ internal class Home : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    combine(model.allMemos, app.reminderStatus, reminderWarningRefresh) { memos, status, _ ->
+                    combine(model.allMemos, reminderStatus.flow, reminderWarningRefresh) { memos, status, _ ->
                         val eligible = reminderCandidates(memos)
-                        val locationMissing = app.capabilities.locationPermissionMissing()
+                        val locationMissing = capabilities.locationPermissionMissing()
                         val problem = reminderWarning(eligible.isNotEmpty(),
-                            app.capabilities.hasPreciseLocation(), locationMissing, status)
+                            capabilities.hasPreciseLocation(), locationMissing, status)
                         problem to (eligible.size - MAX_ACTIVE_REMINDERS).coerceAtLeast(0)
                     }.collect { (problem, pending) ->
                         if (problem != shownReminderProblem) {

@@ -19,8 +19,6 @@ import com.google.android.material.textfield.TextInputEditText
 import com.sap.codelab.R
 import com.sap.codelab.location.MemoLocation
 import com.sap.codelab.model.Memo
-import com.sap.codelab.repository.App
-import com.sap.codelab.repository.Repository
 import com.sap.codelab.view.detail.ViewMemo
 import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
 import com.sap.codelab.view.home.Home
@@ -40,6 +38,7 @@ import org.hamcrest.Matchers.not
 
 @RunWith(AndroidJUnit4::class)
 class ReminderScreensTest {
+    private val repository get() = testDependencies(InstrumentationRegistry.getInstrumentation().targetContext).repository
     @Test fun permissionExplanationKeepsTheNextFixAndAdditionalNotificationWarning() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val backgroundMessage = context.getString(R.string.reminders_background_permission)
@@ -80,7 +79,7 @@ class ReminderScreensTest {
             waitFor {
                 var ready = false
                 scenario.onActivity { activity ->
-                    val permitted = (activity.application as App).capabilities.hasPreciseLocation()
+                    val permitted = testDependencies(activity).capabilities.hasPreciseLocation()
                     ready = !permitted || activity.findViewById<View>(R.id.memo_map).visibility == View.VISIBLE
                 }
                 ready
@@ -91,7 +90,7 @@ class ReminderScreensTest {
                 assertEquals(1000f, activity.findViewById<Slider>(R.id.radius_slider).value, 0f)
                 assertEquals(activity.getString(R.string.radius_meters, 1000),
                     activity.findViewById<TextView>(R.id.radius_label).text.toString())
-                val permitted = (activity.application as App).capabilities.hasPreciseLocation()
+                val permitted = testDependencies(activity).capabilities.hasPreciseLocation()
                 assertEquals(if (permitted) View.VISIBLE else View.GONE,
                     activity.findViewById<View>(R.id.memo_map).visibility)
             }
@@ -100,7 +99,7 @@ class ReminderScreensTest {
 
     @Test fun createMapEventuallyBecomesUsableAfterLoading() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires precise location permission", app.capabilities.hasPreciseLocation())
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             waitFor(20_000) {
@@ -119,7 +118,7 @@ class ReminderScreensTest {
 
     @Test fun missingLocationPermissionReplacesCreateMapWithExplanation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires denied precise location", !app.capabilities.hasPreciseLocation())
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             scenario.onActivity { activity ->
@@ -132,7 +131,7 @@ class ReminderScreensTest {
 
     @Test fun notificationPermissionExplanationIsShownOnSave() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires blocked notifications", app.capabilities.notificationPermissionMissing())
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             onView(withId(R.id.memo_title)).perform(replaceText("Notification warning"))
@@ -149,7 +148,7 @@ class ReminderScreensTest {
 
     @Test fun saveExplainsMissingBackgroundLocation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires missing background location as the next issue",
             app.capabilities.missingReason() == R.string.reminders_background_permission)
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
@@ -167,10 +166,10 @@ class ReminderScreensTest {
 
     @Test fun detailExplainsMissingBackgroundLocation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires missing background location as the next issue",
             app.capabilities.missingReason() == R.string.reminders_background_permission)
-        val id = Repository.saveMemo(Memo(0, "Background warning", "Body", 0, 52.52, 13.4,
+        val id = repository.saveMemo(Memo(0, "Background warning", "Body", 0, 52.52, 13.4,
             notifiedAt = 123))
         try {
             ActivityScenario.launch<ViewMemo>(
@@ -180,13 +179,13 @@ class ReminderScreensTest {
                 onView(withId(R.id.fix_reminder)).check(matches(isDisplayed()))
             }
         } finally {
-            Repository.delete(id)
+            repository.delete(id)
         }
     }
 
     @Test fun detailUpFinishesActivityAfterRecreation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val id = Repository.saveMemo(Memo(0, "Up navigation", "Body", 0, 52.52, 13.4))
+        val id = repository.saveMemo(Memo(0, "Up navigation", "Body", 0, 52.52, 13.4))
         try {
             ActivityScenario.launch<ViewMemo>(
                 Intent(context, ViewMemo::class.java).putExtra(BUNDLE_MEMO_ID, id)
@@ -208,13 +207,13 @@ class ReminderScreensTest {
                 waitFor { scenario.state == androidx.lifecycle.Lifecycle.State.DESTROYED }
             }
         } finally {
-            Repository.delete(id)
+            repository.delete(id)
         }
     }
 
     @Test fun completedMemoCanBeReopenedFromShowAll() {
         val title = "Reopen-${UUID.randomUUID()}"
-        val id = Repository.saveMemo(Memo(0, title, "Body", 0, null, null, isDone = true))
+        val id = repository.saveMemo(Memo(0, title, "Body", 0, null, null, isDone = true))
         try {
             ActivityScenario.launch(Home::class.java).use { scenario ->
                 onView(withId(R.id.action_show_all)).perform(click())
@@ -233,19 +232,19 @@ class ReminderScreensTest {
                 }
                 val checkbox = allOf(withId(R.id.checkBox), hasSibling(withText(title)))
                 onView(checkbox).check(matches(isChecked())).check(matches(isEnabled())).perform(click())
-                waitFor { Repository.getMemoById(id)?.isDone == false }
+                waitFor { repository.getMemoById(id)?.isDone == false }
                 onView(withId(R.id.action_show_open)).perform(click())
                 onView(checkbox).check(matches(isNotChecked()))
             }
         } finally {
-            Repository.delete(id)
+            repository.delete(id)
         }
     }
 
     @Test fun saveWithoutLocationShowsValidationAndKeepsTheForm() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue("Requires precise location permission",
-            (context.applicationContext as App).capabilities.hasPreciseLocation())
+            testDependencies(context).capabilities.hasPreciseLocation())
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             onView(withId(R.id.memo_title)).perform(replaceText("No location"))
             onView(withId(R.id.memo_description)).perform(replaceText("Still not a reminder"))
@@ -264,7 +263,7 @@ class ReminderScreensTest {
     @Test fun saveWithoutLocationPermissionShowsPermissionError() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue("Requires denied precise location permission",
-            !(context.applicationContext as App).capabilities.hasPreciseLocation())
+            !testDependencies(context).capabilities.hasPreciseLocation())
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             onView(withId(R.id.memo_title)).perform(replaceText("Needs permission"))
             onView(withId(R.id.memo_description)).perform(replaceText("Draft note"))
@@ -283,7 +282,7 @@ class ReminderScreensTest {
 
     @Test fun saveAnywayPersistsAnInactiveMemoAndFinishesAfterCommit() {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val app = context.applicationContext as App
+            val app = testDependencies(context)
             assumeTrue("Requires at least one unavailable reminder capability", app.capabilities.missingReason() != null)
             val title = "save-anyway-${UUID.randomUUID()}"
             try {
@@ -295,20 +294,20 @@ class ReminderScreensTest {
                     }
                     onView(withId(R.id.action_save)).perform(click())
                     onView(withText(R.string.save_anyway)).perform(click())
-                    waitFor { Repository.getAll().any { it.title == title } }
-                    val saved = Repository.getAll().single { it.title == title }
+                    waitFor { repository.getAll().any { it.title == title } }
+                    val saved = repository.getAll().single { it.title == title }
                     assertNull(saved.notifiedAt)
                     assertFalse(saved.isDone)
                     assertEquals(52.52, requireNotNull(saved.reminderLatitude), 0.0)
                 }
             } finally {
-                Repository.getAll().filter { it.title == title }.forEach { Repository.delete(it.id) }
+                repository.getAll().filter { it.title == title }.forEach { repository.delete(it.id) }
             }
         }
 
         @Test fun detailIsReadOnlyAndDeletionRequiresConfirmation() {
             val context = InstrumentationRegistry.getInstrumentation().targetContext
-            val id = Repository.saveMemo(Memo(0, "Delete test", "Read only note", 0, 52.52, 13.4, radiusMeters = 1000))
+            val id = repository.saveMemo(Memo(0, "Delete test", "Read only note", 0, 52.52, 13.4, radiusMeters = 1000))
             try {
                 ActivityScenario.launch<ViewMemo>(
                     Intent(context, ViewMemo::class.java).putExtra(BUNDLE_MEMO_ID, id)
@@ -330,14 +329,14 @@ class ReminderScreensTest {
                     openActionBarOverflowOrOptionsMenu(context)
                     onView(withText(R.string.delete_memo)).perform(click())
                     onView(withText(android.R.string.cancel)).perform(click())
-                    assertNotNull(Repository.getMemoById(id))
+                    assertNotNull(repository.getMemoById(id))
                     openActionBarOverflowOrOptionsMenu(context)
                     onView(withText(R.string.delete_memo)).perform(click())
                     onView(withId(android.R.id.button1)).perform(click())
-                    waitFor { Repository.getMemoById(id) == null }
+                    waitFor { repository.getMemoById(id) == null }
                 }
             } finally {
-                Repository.delete(id)
+                repository.delete(id)
             }
         }
 

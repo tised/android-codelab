@@ -36,6 +36,24 @@ class CreateMemoViewModelTest {
     }
     @After fun cleanup() { Dispatchers.resetMain() }
 
+    @Test fun pendingDataIncludesEitherTextOrLocationButNotRadiusAlone() {
+        model.title = ""
+        model.description = ""
+        model.location = null
+        model.radius = 500
+        assertFalse(model.hasPendingData())
+        model.title = " "
+        assertTrue(model.hasPendingData())
+        model.title = ""
+        model.description = "Body"
+        assertTrue(model.hasPendingData())
+        model.description = ""
+        model.location = MemoLocation(0.0, 0.0)
+        assertTrue(model.hasPendingData())
+        model.location = null
+        assertFalse(model.hasPendingData())
+    }
+
     @Test fun invalidInputNeverSaves() = runTest(dispatcher) {
         model.location = null
         model.requestSave(true)

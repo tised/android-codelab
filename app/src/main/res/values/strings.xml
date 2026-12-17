@@ -22,6 +22,10 @@
     <string name="map_attribution">© OpenStreetMap contributors</string>
     <string name="map_accessibility_label">Reminder location map. Tap to choose a location.</string>
     <string name="memo_save_error">Memo could not be saved. Please try again.</string>
+    <string name="memo_saving">Saving memo…</string>
+    <string name="discard_memo_title">Discard memo?</string>
+    <string name="discard_memo_confirmation">Your unsaved memo will be lost.</string>
+    <string name="discard_memo_action">Discard</string>
     <string name="memo_load_error">Memo could not be loaded. Please try again.</string>
     <string name="memo_missing">This memo no longer exists.</string>
     <string name="memo_location_required">Choose a reminder location on the map.</string>

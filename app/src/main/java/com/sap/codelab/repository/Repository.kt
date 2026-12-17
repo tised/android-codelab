@@ -1,24 +1,15 @@
 package com.sap.codelab.repository
 
-import androidx.room.Room
-import android.content.Context
 import androidx.annotation.WorkerThread
 import com.sap.codelab.model.Memo
-
-private const val DATABASE_NAME: String = "codelab"
 
 /**
  * The repository is used to retrieve data from a data source.
  */
-internal object Repository : IMemoRepository {
-
-    private lateinit var database: Database
-    var onChanged: () -> Unit = {}
-
-    fun initialize(applicationContext: Context) {
-        database = Room.databaseBuilder(applicationContext, Database::class.java, DATABASE_NAME)
-            .addMigrations(Database.MIGRATION_1_2).build()
-    }
+internal class Repository(
+    private val database: Database,
+    private val onChanged: () -> Unit
+) : IMemoRepository {
 
     @WorkerThread
     @Synchronized

@@ -6,10 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sap.codelab.model.Memo
 import com.sap.codelab.R
-import com.sap.codelab.repository.Repository
 import com.sap.codelab.repository.IMemoRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -32,9 +32,10 @@ internal fun reminderWarning(
     }
 }
 
-internal class HomeViewModel @JvmOverloads constructor(
-    private val repository: IMemoRepository = Repository,
-    private val io: CoroutineDispatcher = Dispatchers.IO
+@HiltViewModel
+internal class HomeViewModel @Inject constructor(
+    private val repository: IMemoRepository,
+    private val io: CoroutineDispatcher
 ) : ViewModel() {
     private val showAll = MutableStateFlow(false)
     private val completionUpdates = Mutex()

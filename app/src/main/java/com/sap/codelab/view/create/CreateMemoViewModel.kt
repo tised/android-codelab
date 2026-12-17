@@ -8,10 +8,10 @@ import androidx.lifecycle.viewModelScope
 import com.sap.codelab.location.MemoLocation
 import com.sap.codelab.location.ReminderRadius
 import com.sap.codelab.model.Memo
-import com.sap.codelab.repository.Repository
 import com.sap.codelab.repository.IMemoRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import java.util.UUID
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -19,10 +19,11 @@ import kotlinx.coroutines.withContext
 
 internal enum class SaveState { IDLE, NEEDS_PERMISSIONS, AWAITING_EXTERNAL, SAVING, SAVED, ERROR }
 
-internal class CreateMemoViewModel @JvmOverloads constructor(
+@HiltViewModel
+internal class CreateMemoViewModel @Inject constructor(
     private val state: SavedStateHandle,
-    private val repository: IMemoRepository = Repository,
-    private val io: CoroutineDispatcher = Dispatchers.IO
+    private val repository: IMemoRepository,
+    private val io: CoroutineDispatcher
 ) : ViewModel() {
     val saveState: StateFlow<SaveState> = state.getStateFlow("saveState", SaveState.IDLE)
     var title: String
@@ -60,6 +61,8 @@ internal class CreateMemoViewModel @JvmOverloads constructor(
 
     fun isMemoValid() = title.isNotBlank() && description.isNotBlank() && location != null &&
         radius in ReminderRadius.MIN..ReminderRadius.MAX
+
+    fun hasPendingData() = title.isNotEmpty() || description.isNotEmpty() || location != null
 
     fun requestSave(capabilitiesReady: Boolean) {
         if (saveState.value == SaveState.SAVING || saveState.value == SaveState.SAVED || !isMemoValid()) return

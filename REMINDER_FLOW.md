@@ -6,6 +6,47 @@ the app receives an event and posts the notification.
 
 Most coordination lives in the `reminders` package, but saving a memo, requesting permissions,
 and updating the UI involve classes elsewhere too.
+For the complete app, screens, data flow, and dependency list, see [app flow](app_flow.md).
+
+## How Hilt wires the reminder flow
+
+The arrows below represent runtime calls and events, not dependency construction. Hilt creates
+the graph separately:
+
+```text
+App (@HiltAndroidApp)
+  -> HiltWorkerFactory -> ReminderReconcileWorker
+  -> AppModule (SingletonComponent)
+       -> Room Database -> IMemoRepository / Repository
+       -> GeofenceGateway / PlayServicesGeofenceGateway
+       -> ReminderNotifications / MemoNotificationPublisher
+       -> ReminderPreferences
+       -> ReminderCapabilities -> notification publisher
+       -> GeolocationNotificationManager -> repository, gateway, notifications,
+                                            preferences, capabilities
+
+ReminderStatus (@Singleton) -> worker, Home, ViewMemo
+@HiltViewModel ViewModels -> IMemoRepository
+```
+
+[`AppModule.kt`](app/src/main/java/com/sap/codelab/di/AppModule.kt) provides one instance per
+application component for the database, repository, gateway, notification publisher, preferences,
+capabilities, and manager. `ReminderStatus` is also application-scoped. The repository receives its
+database and an `onChanged` callback during construction, rather than being a globally initialized
+object. The callback enqueues reconciliation after repository mutations.
+
+[`App.kt`](app/src/main/java/com/sap/codelab/repository/App.kt) configures WorkManager with
+`HiltWorkerFactory` and enqueues the startup reconciliation. The manifest disables WorkManager's
+default Startup initializer so the app's configuration is used. WorkManager supplies the
+`@Assisted` context and worker parameters, and Hilt supplies the manager and shared status to the
+`@HiltWorker`. The three activities use `@AndroidEntryPoint`; their `@HiltViewModel` ViewModels
+receive the shared repository. Hilt also supplies the create ViewModel's `SavedStateHandle` and
+the IO dispatcher used by the create and home ViewModels.
+
+The create screen also receives `ReminderCapabilities` and an on-demand
+`CurrentLocationProvider`. Home receives capabilities, preferences, and status; Details receives
+capabilities and status. The screen-owned map and permission controllers are constructed with
+their screen-specific views, lifecycle, and callbacks rather than supplied as singletons.
 
 ## The complete flow
 
@@ -177,11 +218,12 @@ a previously notified memo can remain eligible.
 through the Room DAO, [`MemoDao.kt`](app/src/main/java/com/sap/codelab/repository/MemoDao.kt).
 
 After saving, completing, deleting, or marking a memo as notified, the repository calls
-`onChanged()`. That callback is connected during application startup.
+`onChanged()`. Hilt supplies the callback when it creates the shared repository.
 
-### `App`
+### Application setup
 
-[`App.kt`](app/src/main/java/com/sap/codelab/repository/App.kt) creates and connects:
+[`AppModule.kt`](app/src/main/java/com/sap/codelab/di/AppModule.kt) supplies the shared repository
+and reminder dependencies through Hilt:
 
 - `MemoNotificationPublisher`
 - `ReminderCapabilities`
@@ -195,8 +237,10 @@ It connects the repository callback to the worker:
 Repository.onChanged -> ReminderReconcileWorker.enqueue(...)
 ```
 
-After a successful database change, the repository requests a **reconciliation**. The app also
-enqueues reconciliation at startup. `Home` and the detail screen enqueue it when they resume.
+After a successful database change, the repository requests a **reconciliation**.
+[`App.kt`](app/src/main/java/com/sap/codelab/repository/App.kt) configures WorkManager with
+Hilt's worker factory and enqueues reconciliation at startup. `Home` and the detail screen enqueue
+it when they resume. Hilt also injects the screen ViewModels and their shared repository.
 
 ## 3. Reconciliation is scheduled with WorkManager
 
@@ -232,11 +276,11 @@ A work request can carry:
 When it runs, the worker calls:
 
 ```kotlin
-app.reminders.reconcile(force, enteredIds)
+reminders.reconcile(force, enteredIds)
 ```
 
-It stores the returned missing-capability status in `app.reminderStatus`, which the UI can
-observe.
+It stores the returned missing-capability status in the shared `ReminderStatus` flow, which the
+UI can observe.
 
 For certain registration, database, or bookkeeping failures, the worker logs an error and asks
 WorkManager to retry, with exponential backoff starting at 15 seconds and a bounded retry count.
@@ -306,9 +350,9 @@ if the process stops in the middle.
 These preferences are the app's **bookkeeping**, not a live query of all geofences actually held
 by Play services.
 
-The preferences also record which memo IDs have had notifications posted, so those notifications
-can later be cancelled when their memos are completed or deleted. They also store the user's
-capacity-warning opt-out.
+The preferences also record memo IDs before notification posting is attempted, so those
+notifications can later be cancelled when their memos are completed or deleted. An ID can remain
+recorded even when posting was unsuccessful. They also store the user's capacity-warning opt-out.
 
 ## 5. Google Play services receives the geofence
 
@@ -372,7 +416,7 @@ For a geofence event, it:
 
 The receiver does **not** build the notification itself. It passes the event to WorkManager.
 
-It uses `goAsync()` and waits briefly for the work request to be persisted before finishing the
+It uses `goAsync()` and a coroutine per event to wait for the work request to be persisted before finishing the
 broadcast. The wait has an eight-second timeout; enqueue failures and timeouts are logged.
 
 The same receiver also handles certain system events:

@@ -1,9 +1,56 @@
-# What's done
+# App flow
 
-## Implemented behavior
+This app stores memos locally and can remind the user when they enter a selected area. It targets
+Android 16 (API 36) and supports Android 8.1 (API 27) and later. The entry point is
+[`Home`](app/src/main/java/com/sap/codelab/view/home/Home.kt).
 
-The original Activities, ViewModels, and Room repository are retained. The app targets Android 16
-(API 36), with Android 8.1 (API 27) as the minimum.
+For the detailed registration, delivery, recovery, and debugging sequence, see
+[`REMINDER_FLOW.md`](REMINDER_FLOW.md).
+
+## End-to-end flow
+
+```text
+App starts -> Hilt supplies dependencies -> WorkManager queues reconciliation
+    |
+    v
+Home -> Create memo -> select map location and radius -> save
+  ^                                         |
+  |                                         v
+  +--- Room observable data <- Repository <- CreateMemoViewModel
+                                  |
+                                  v
+                       WorkManager reconciles geofences
+                                  |
+               Google Play services detects entry
+                                  |
+                                  v
+                     Receiver -> worker -> notification
+                                              |
+                                              v
+                                         Memo details
+```
+
+The database save and geofence registration are separate: a successful save does not guarantee
+that a geofence has already been registered. A notification opens the saved memo's detail screen.
+
+## Screens and user actions
+
+### Home
+
+[`HomeViewModel`](app/src/main/java/com/sap/codelab/view/home/HomeViewModel.kt) observes memos from
+the repository. Home initially shows open memos; **Show All** includes completed ones. Tapping a
+row opens its details. Checking a memo completes it; in Show All, unchecking reopens it. Updates
+run off the main thread and are serialized by the ViewModel. Database errors are shown in the UI.
+The floating action button opens the create screen.
+
+### Create
+
+[`CreateMemo`](app/src/main/java/com/sap/codelab/view/create/CreateMemo.kt) and
+[`CreateMemoViewModel`](app/src/main/java/com/sap/codelab/view/create/CreateMemoViewModel.kt)
+manage the form, map, permissions, and save state. The ViewModel uses `SavedStateHandle` to retain
+the draft and creation token across recreation and retry an interrupted save.
+Back asks before discarding entered title, text, or a selected location; a changed radius alone
+does not prompt. While a save is in progress, Back keeps the screen open until it finishes.
 
 - Create a memo by entering its title/text and tapping the embedded map. The marker and geographic
   circle identify the selected location. The radius slider supports 10-1000 m, defaulting to 200 m.
@@ -15,6 +62,9 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   remains usable for manual selection. Centering does not select a memo location.
 - Create and detail fit the selected radius circle within the map viewport. Saving without a selected
   location shows a snackbar and keeps the memo form open.
+
+### Permissions and reminder behavior
+
 - Home shows a persistent location-permission warning only when eligible memos have reminders that
   cannot work without location access. Saving with notifications disabled explicitly explains that
   alerts cannot appear until notifications are enabled. Missing background location is identified
@@ -38,13 +88,62 @@ The original Activities, ViewModels, and Room repository are retained. The app t
   On Android 11+, background location requires Settings. If notification permission is also missing,
   Fix requests it first; the user must select Fix again before background-location Settings opens.
   Returning with all required access completes the pending save automatically. Cancellation retains the draft.
+
+### Existing data
+
 - Existing memos are preserved. Legacy placeholder coordinates are migrated to an absent location,
   rather than creating reminders at `(0, 0)`. Newly selected `(0, 0)` is valid. Room schema export
   remains disabled and no entity indexes are declared. Migration tests construct legacy SQLite
   fixtures directly, then let Room validate the resulting schema. The database upgrades directly
   from the original version 1 to version 2; no intermediate development versions are supported.
 
-## Providers and background processing
+### Detail
+
+[`ViewMemo`](app/src/main/java/com/sap/codelab/view/detail/ViewMemo.kt) displays the memo and its
+location without allowing edits. Its ViewModel observes repository data, reports loading/deletion
+errors, and deletes only after the user confirms. If the memo no longer exists, the screen closes.
+It also shows reminder readiness and offers a permission-fix action where applicable.
+
+## Data and background flow
+
+[`Memo`](app/src/main/java/com/sap/codelab/model/Memo.kt) is a Room entity containing the memo text,
+optional coordinates, completion flag, radius, first notification time, and creation token.
+[`Database`](app/src/main/java/com/sap/codelab/repository/Database.kt) owns the Room schema and
+migration; [`MemoDao`](app/src/main/java/com/sap/codelab/repository/MemoDao.kt) performs queries.
+The injected [`IMemoRepository`](app/src/main/java/com/sap/codelab/repository/IMemoRepository.kt)
+exposes these operations to the ViewModels and reminder manager. Room `Flow`s update the screens
+as data changes.
+
+After save, completion, deletion, or recording a first notification, the repository requests
+background reconciliation. Startup, screen resume, permission changes, and receiver events also
+enqueue it. WorkManager stores the requests; Play services monitors registered geofences and sends
+entry events to the receiver. The worker asks the manager to recheck the memo, update registrations,
+and post or cancel notifications as appropriate.
+
+## Dependency injection
+
+[`App`](app/src/main/java/com/sap/codelab/repository/App.kt) is the `@HiltAndroidApp` application.
+[`AppModule`](app/src/main/java/com/sap/codelab/di/AppModule.kt) provides the application graph:
+
+- One Room database and `IMemoRepository`, with the repository's change callback enqueuing work.
+- One `GeofenceGateway` backed by Play services, `ReminderNotifications` backed by the Android
+  notification publisher, `ReminderPreferences`, `ReminderCapabilities`, and reminder manager.
+- The IO dispatcher and a `CurrentLocationProvider` backed by Play services. The create screen obtains the location
+  provider on demand.
+- A singleton [`ReminderStatus`](app/src/main/java/com/sap/codelab/reminders/ReminderStatus.kt)
+  flow, injected into the worker and the screens that display reminder status.
+
+Hilt injects the three activities and their `@HiltViewModel` ViewModels, including the create
+ViewModel's `SavedStateHandle`. WorkManager creates
+the `@HiltWorker` through `HiltWorkerFactory`, configured by `App`; the manifest removes
+WorkManager's default AndroidX Startup initializer so that this factory is used. WorkManager
+supplies the worker context and parameters; Hilt supplies the manager and shared status.
+
+The UI-owned map controller and permission controller are still constructed by the screens because
+they require screen-specific views, lifecycle owners, or callbacks. DI does not change the
+reminder mutex, work queue policy, permission rules, or the database schema.
+
+## Map and reminder providers
 
 No API key or additional developer-local configuration is required beyond a normal Android SDK setup.
 The map uses MapLibre Native with OpenStreetMap raster tiles. Its wrapper provides attribution,
@@ -52,7 +151,7 @@ an application-specific User-Agent, HTTP disk caching, and disables tile prefetc
 are best-effort and subject to the [tile usage policy](https://operations.osmfoundation.org/policies/tiles/);
 a production rollout should evaluate a dedicated tile provider.
 
-All third-party location/map types stay behind app-owned boundaries:
+The app uses app-owned boundaries for its main location and reminder operations:
 
 - `location/MemoMapController`: embedded map lifecycle, selection, and geographic radius display.
 - `reminders/GeofenceGateway`: Google Play services geofence registration/removal.
@@ -74,6 +173,34 @@ still use targeted updates instead of replacing stale memo snapshots.
 
 `notifiedAt` retains the first successful delivery time for compatibility; it no longer prevents
 subsequent entries from triggering reminders.
+
+## Dependencies and build tools
+
+The source of truth for versions and direct dependencies is
+[`app/build.gradle`](app/build.gradle) and [`build.gradle`](build.gradle). These lists describe
+the current configuration; they do not imply every dependency was introduced by this feature.
+
+| Dependency | Version | Purpose |
+|---|---:|---|
+| Android Gradle Plugin / Kotlin Gradle plugin | 8.12.2 / 2.2.10 | Build the Android app and Kotlin code |
+| Kotlin Symbol Processing (KSP) plugin | 2.2.10-2.0.2 | Run the Room and Hilt code generators |
+| AndroidX Core KTX | 1.17.0 | Android APIs and Kotlin helpers |
+| AppCompat | 1.7.1 | Compatible activity and UI support |
+| ConstraintLayout | 2.2.1 | Screen layouts |
+| Material Components | 1.12.0 | Material UI components |
+| MapLibre Android SDK | 11.8.0 | Embedded interactive and read-only maps |
+| OkHttp | 4.12.0 | Map tile HTTP client and disk cache |
+| Google Play services Location | 21.3.0 | Current location and geofence registration/events |
+| WorkManager KTX | 2.10.1 | Persistent reconciliation requests and retries |
+| Hilt Android, Gradle plugin and compiler | 2.57.1 | Dependency graph, Android injection, and generated bindings |
+| AndroidX Hilt Work and compiler | 1.3.0 | Construct injected WorkManager workers |
+| Lifecycle runtime, ViewModel, LiveData KTX, and ViewModel SavedState | 2.9.3 | Lifecycle-aware UI, ViewModels, and restored draft state |
+| Room runtime, KTX, and compiler | 2.7.2 | SQLite persistence, observable queries, and generated DAO code |
+| Kotlin coroutines core and Android | 1.10.2 | Asynchronous work, flows, and Android coroutine dispatchers |
+
+`app/libs/*.jar` is also included if present. Test dependencies are JUnit 4.13.2, coroutines-test
+1.10.2, and Robolectric 4.16 for local tests, plus AndroidX Test JUnit 1.3.0 and Espresso 3.7.0
+for instrumented tests.
 
 ## Platform limitations
 

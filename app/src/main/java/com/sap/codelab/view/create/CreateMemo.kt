@@ -6,6 +6,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.util.Log
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.widget.doAfterTextChanged
@@ -18,8 +19,11 @@ import com.sap.codelab.R
 import com.sap.codelab.databinding.ActivityCreateMemoBinding
 import com.sap.codelab.location.MapLibreMemoMapController
 import com.sap.codelab.location.MemoMapController
-import com.sap.codelab.location.PlayServicesCurrentLocationProvider
-import com.sap.codelab.repository.App
+import com.sap.codelab.location.CurrentLocationProvider
+import com.sap.codelab.reminders.ReminderCapabilities
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import javax.inject.Provider
 import com.sap.codelab.utils.extensions.applySystemInsets
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
@@ -42,18 +46,21 @@ internal fun permissionDialogMessage(
     else message
 }
 
+@AndroidEntryPoint
 internal class CreateMemo : AppCompatActivity() {
+    @Inject lateinit var capabilities: ReminderCapabilities
+    @Inject lateinit var currentLocationProvider: Provider<CurrentLocationProvider>
     private lateinit var binding: ActivityCreateMemoBinding
     private lateinit var model: CreateMemoViewModel
     private var map: MemoMapController? = null
     private lateinit var permissions: ReminderPermissionController
     private var permissionDialog: AlertDialog? = null
+    private var discardDialog: AlertDialog? = null
     private var mapState: Bundle? = null
     private var initialCenterAttempted = false
     private var locationRequest: Job? = null
     private var mapReady = false
     private var initialLocationPending = false
-    private val app get() = application as App
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,9 +69,22 @@ internal class CreateMemo : AppCompatActivity() {
         binding.root.applySystemInsets()
         setSupportActionBar(binding.toolbar)
         model = ViewModelProvider(this)[CreateMemoViewModel::class.java]
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                when (model.saveState.value) {
+                    SaveState.SAVING -> Snackbar.make(binding.root, R.string.memo_saving, Snackbar.LENGTH_SHORT).show()
+                    SaveState.SAVED -> { setResult(RESULT_OK); finish() }
+                    else -> if (model.hasPendingData()) showDiscardDialog() else finish()
+                }
+            }
+        })
+        if (savedInstanceState?.getBoolean("discard_dialog_showing") == true &&
+            model.saveState.value !in setOf(SaveState.SAVING, SaveState.SAVED) && model.hasPendingData()) {
+            showDiscardDialog()
+        }
         mapState = savedInstanceState
         initialCenterAttempted = savedInstanceState?.getBoolean("initial_center_attempted") ?: false
-        permissions = ReminderPermissionController(this, app.capabilities, model::saveMemo, model::permissionsIncomplete,
+        permissions = ReminderPermissionController(this, capabilities, model::saveMemo, model::permissionsIncomplete,
             onForegroundLocationResult = { updateMapPermission() }, savedState = savedInstanceState)
         val content = binding.contentCreateMemo
         content.memoTitle.setText(model.title)
@@ -108,7 +128,7 @@ internal class CreateMemo : AppCompatActivity() {
 
     private fun updateMapPermission() {
         val content = binding.contentCreateMemo
-        val granted = app.capabilities.hasPreciseLocation()
+        val granted = capabilities.hasPreciseLocation()
         val shouldLocate = granted && !initialCenterAttempted && model.location == null
         if (shouldLocate) initialLocationPending = true
         content.memoMapFrame.visibility = if (granted) View.VISIBLE else View.GONE
@@ -155,14 +175,14 @@ internal class CreateMemo : AppCompatActivity() {
             locationRequest = lifecycleScope.launch {
                 val location = try {
                     withTimeoutOrNull(10_000) {
-                        PlayServicesCurrentLocationProvider(applicationContext).getCurrentLocation()
+                        currentLocationProvider.get().getCurrentLocation()
                     }
                 } catch (failure: SecurityException) {
                     Log.w("CreateMemo", "Location permission changed while locating", failure)
                     updateMapPermission()
                     null
                 }
-                if (!app.capabilities.hasPreciseLocation() || model.location != null) return@launch
+                if (!capabilities.hasPreciseLocation() || model.location != null) return@launch
                 if (location == null) {
                     content.locationStatus.setText(R.string.current_location_unavailable)
                 } else {
@@ -176,7 +196,7 @@ internal class CreateMemo : AppCompatActivity() {
 
     private fun updateMapLoading() {
         val content = binding.contentCreateMemo
-        val granted = app.capabilities.hasPreciseLocation()
+        val granted = capabilities.hasPreciseLocation()
         val loading = granted && (!mapReady || initialLocationPending)
         content.memoMap.visibility = when {
             !granted -> View.GONE
@@ -203,11 +223,11 @@ internal class CreateMemo : AppCompatActivity() {
         content.memoTitleContainer.error = if (model.title.isBlank()) getString(R.string.memo_title_empty_error) else null
         content.memoDescriptionContainer.error = if (model.description.isBlank()) getString(R.string.memo_text_empty_error) else null
         if (model.location == null) {
-            val message = if (app.capabilities.hasPreciseLocation()) R.string.memo_location_required
+            val message = if (capabilities.hasPreciseLocation()) R.string.memo_location_required
                 else R.string.map_location_permission_required
             Snackbar.make(binding.root, message, Snackbar.LENGTH_LONG).show()
         }
-        if (model.isMemoValid()) model.requestSave(app.capabilities.missingReason() == null)
+        if (model.isMemoValid()) model.requestSave(capabilities.missingReason() == null)
         return true
     }
 
@@ -224,10 +244,10 @@ internal class CreateMemo : AppCompatActivity() {
         if (permissionDialog?.isShowing == true) return
         permissionDialog = AlertDialog.Builder(this)
             .setTitle(R.string.reminder_inactive_title)
-            .setMessage(permissionDialogMessage(this, app.capabilities.missingReason(),
-                app.capabilities.notificationPermissionMissing(),
+            .setMessage(permissionDialogMessage(this, capabilities.missingReason(),
+                capabilities.notificationPermissionMissing(),
                 android.os.Build.VERSION.SDK_INT >= 33 &&
-                    !app.capabilities.granted(android.Manifest.permission.POST_NOTIFICATIONS)))
+                    !capabilities.granted(android.Manifest.permission.POST_NOTIFICATIONS)))
             .setNegativeButton(R.string.save_anyway) { _, _ -> model.saveMemo() }
             .setPositiveButton(R.string.fix_permissions) { _, _ ->
                 model.awaitPermissions()
@@ -235,13 +255,25 @@ internal class CreateMemo : AppCompatActivity() {
             }.setOnCancelListener { model.cancelPermissionSave() }.show()
     }
 
+    private fun showDiscardDialog() {
+        if (discardDialog?.isShowing == true) return
+        discardDialog = AlertDialog.Builder(this)
+            .setTitle(R.string.discard_memo_title)
+            .setMessage(R.string.discard_memo_confirmation)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.discard_memo_action) { _, _ ->
+                if (model.saveState.value != SaveState.SAVING) finish()
+            }.show()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         map?.onSaveInstanceState(outState)
         permissions.onSaveInstanceState(outState)
+        outState.putBoolean("discard_dialog_showing", discardDialog?.isShowing == true)
         outState.putBoolean("initial_center_attempted", initialCenterAttempted && locationRequest?.isActive != true)
         super.onSaveInstanceState(outState)
     }
 
     override fun onLowMemory() { super.onLowMemory(); map?.onLowMemory() }
-    override fun onDestroy() { permissionDialog?.dismiss(); super.onDestroy() }
+    override fun onDestroy() { discardDialog?.dismiss(); permissionDialog?.dismiss(); super.onDestroy() }
 }

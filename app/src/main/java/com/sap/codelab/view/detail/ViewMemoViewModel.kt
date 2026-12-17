@@ -5,14 +5,19 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sap.codelab.model.Memo
-import com.sap.codelab.repository.Repository
+import com.sap.codelab.repository.IMemoRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 
-internal class ViewMemoViewModel : ViewModel() {
+@HiltViewModel
+internal class ViewMemoViewModel @Inject constructor(
+    private val repository: IMemoRepository
+) : ViewModel() {
     private val _memos = MutableStateFlow<List<Memo>?>(null)
     val memos: StateFlow<List<Memo>?> = _memos
     val loadError = MutableStateFlow(false)
@@ -20,7 +25,7 @@ internal class ViewMemoViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            Repository.observeAll().catch { failure ->
+            repository.observeAll().catch { failure ->
                 if (failure !is SQLiteException) throw failure
                 Log.e("ViewMemo", "Could not load memo", failure)
                 loadError.value = true
@@ -33,7 +38,7 @@ internal class ViewMemoViewModel : ViewModel() {
         deleteState.value = DeleteState.DELETING
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                Repository.delete(id)
+                repository.delete(id)
                 deleteState.value = DeleteState.DELETED
             } catch (failure: SQLiteException) {
                 Log.e("ViewMemo", "Could not delete memo", failure)

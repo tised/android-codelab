@@ -11,8 +11,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sap.codelab.R
 import com.sap.codelab.model.Memo
-import com.sap.codelab.repository.App
-import com.sap.codelab.repository.Repository
 import com.sap.codelab.view.home.Home
 import org.junit.Assume.assumeTrue
 import org.junit.Assert.*
@@ -23,14 +21,14 @@ import org.junit.runner.RunWith
 class HomePermissionWarningTest {
     @Test fun backgroundLocationWarningShowsCompleteInstructions() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires precise location without background location",
             app.capabilities.hasPreciseLocation() && app.capabilities.locationPermissionMissing())
-        val id = Repository.saveMemo(Memo(0, "Background warning", "Body", 0, 52.52, 13.4))
+        val id = app.repository.saveMemo(Memo(0, "Background warning", "Body", 0, 52.52, 13.4))
         try {
             ActivityScenario.launch(Home::class.java).use { scenario ->
                 val deadline = SystemClock.elapsedRealtime() + 10_000
-                while (app.reminderStatus.value == null && SystemClock.elapsedRealtime() < deadline) {
+                while (app.reminderStatus.flow.value == null && SystemClock.elapsedRealtime() < deadline) {
                     SystemClock.sleep(50)
                 }
                 onView(withText(R.string.reminders_background_permission)).check(matches(isDisplayed()))
@@ -42,19 +40,19 @@ class HomePermissionWarningTest {
                 }
             }
         } finally {
-            Repository.delete(id)
+            app.repository.delete(id)
         }
     }
 
     @Test fun activeMemoShowsPersistentLocationWarning() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires denied precise location", !app.capabilities.hasPreciseLocation())
-        val id = Repository.saveMemo(Memo(0, "Home warning", "Body", 0, 52.52, 13.4))
+        val id = app.repository.saveMemo(Memo(0, "Home warning", "Body", 0, 52.52, 13.4))
         try {
             ActivityScenario.launch(Home::class.java).use {
                 val deadline = SystemClock.elapsedRealtime() + 10_000
-                while (app.reminderStatus.value == null && SystemClock.elapsedRealtime() < deadline) {
+                while (app.reminderStatus.flow.value == null && SystemClock.elapsedRealtime() < deadline) {
                     SystemClock.sleep(50)
                 }
                 onView(withText(R.string.reminders_precise_permission)).check(matches(isDisplayed()))
@@ -63,7 +61,7 @@ class HomePermissionWarningTest {
                 onView(withText(R.string.fix_permissions)).check(matches(isDisplayed()))
             }
         } finally {
-            Repository.delete(id)
+            app.repository.delete(id)
         }
     }
 }

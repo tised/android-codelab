@@ -11,8 +11,6 @@ import com.sap.codelab.R
 import com.sap.codelab.location.MemoLocation
 import com.sap.codelab.location.geographicCircle
 import com.sap.codelab.model.Memo
-import com.sap.codelab.repository.App
-import com.sap.codelab.repository.Repository
 import com.sap.codelab.view.create.CreateMemo
 import com.sap.codelab.view.create.CreateMemoViewModel
 import com.sap.codelab.view.detail.BUNDLE_MEMO_ID
@@ -35,7 +33,7 @@ class CircleFitMapTest {
     @Test fun createFitsCircleAtHighLatitude() = assertCreateFits(MemoLocation(80.0, -30.0), 1000)
 
     private fun assertCreateFits(location: MemoLocation, radius: Int) {
-        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as App
+        val app = testDependencies(InstrumentationRegistry.getInstrumentation().targetContext)
         assumeTrue("Requires precise location permission", app.capabilities.hasPreciseLocation())
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             scenario.onActivity {
@@ -51,15 +49,16 @@ class CircleFitMapTest {
 
     @Test fun detailFitsSavedCircle() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = testDependencies(context).repository
         val location = MemoLocation(52.52, 13.4)
-        val id = Repository.saveMemo(Memo(0, "Fit test", "Circle", 0,
+        val id = repository.saveMemo(Memo(0, "Fit test", "Circle", 0,
             location.latitude, location.longitude, radiusMeters = 1000))
         try {
             ActivityScenario.launch<ViewMemo>(
                 Intent(context, ViewMemo::class.java).putExtra(BUNDLE_MEMO_ID, id)
             ).use { assertFits(it, location, 1000) }
         } finally {
-            Repository.delete(id)
+            repository.delete(id)
         }
     }
 

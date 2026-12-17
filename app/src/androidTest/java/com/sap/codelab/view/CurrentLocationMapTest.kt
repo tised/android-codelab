@@ -8,7 +8,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.sap.codelab.R
 import com.sap.codelab.location.PlayServicesCurrentLocationProvider
-import com.sap.codelab.repository.App
 import com.sap.codelab.view.create.CreateMemo
 import com.sap.codelab.view.create.CreateMemoViewModel
 import kotlinx.coroutines.runBlocking
@@ -26,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference
 class CurrentLocationMapTest {
     @Test fun createCentersOnCurrentLocationWithoutSelectingAMemoPoint() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val app = context.applicationContext as App
+        val app = testDependencies(context)
         assumeTrue("Requires precise location permission", app.capabilities.hasPreciseLocation())
         val deviceLocation = runBlocking {
             withTimeoutOrNull(15_000) {

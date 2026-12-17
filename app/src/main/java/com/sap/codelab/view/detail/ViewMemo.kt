@@ -20,19 +20,24 @@ import com.sap.codelab.model.Memo
 import com.sap.codelab.reminders.MAX_ACTIVE_REMINDERS
 import com.sap.codelab.reminders.ReminderReconcileWorker
 import com.sap.codelab.reminders.reminderCandidates
-import com.sap.codelab.repository.App
+import com.sap.codelab.reminders.ReminderCapabilities
+import com.sap.codelab.reminders.ReminderStatus
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import com.sap.codelab.utils.extensions.applySystemInsets
 import com.sap.codelab.view.create.ReminderPermissionController
 import kotlinx.coroutines.launch
 
 internal const val BUNDLE_MEMO_ID = "memoId"
 
+@AndroidEntryPoint
 internal class ViewMemo : AppCompatActivity() {
+    @Inject lateinit var capabilities: ReminderCapabilities
+    @Inject lateinit var reminderStatus: ReminderStatus
     private lateinit var binding: ActivityViewMemoBinding
     private lateinit var model: ViewMemoViewModel
     private lateinit var map: MemoMapController
     private lateinit var permissions: ReminderPermissionController
-    private val app get() = application as App
     private var fitted = false
     private var current: Memo? = null
     private val memoId get() = intent.getLongExtra(BUNDLE_MEMO_ID, -1)
@@ -45,7 +50,7 @@ internal class ViewMemo : AppCompatActivity() {
         setSupportActionBar(binding.toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         model = ViewModelProvider(this)[ViewMemoViewModel::class.java]
-        permissions = ReminderPermissionController(this, app.capabilities,
+        permissions = ReminderPermissionController(this, capabilities,
             onReady = { ReminderReconcileWorker.enqueue(this); renderStatus() },
             onIncomplete = { renderStatus() })
         val content = binding.contentCreateMemo
@@ -71,7 +76,7 @@ internal class ViewMemo : AppCompatActivity() {
                         } else render(memo)
                     }
                 }
-                launch { app.reminderStatus.collect { renderStatus() } }
+                launch { reminderStatus.flow.collect { renderStatus() } }
                 launch { model.loadError.collect {
                     if (it) Snackbar.make(binding.root, R.string.memo_load_error, Snackbar.LENGTH_LONG).show()
                 } }
@@ -138,14 +143,14 @@ internal class ViewMemo : AppCompatActivity() {
 
     private fun renderStatus() {
         val memo = current ?: return
-        val missing = app.capabilities.missingReason()
+        val missing = capabilities.missingReason()
         val candidates = reminderCandidates(model.memos.value.orEmpty())
         val message = when {
             memo.isDone -> R.string.reminder_completed
             memo.location == null -> R.string.reminder_no_location
             missing != null -> missing
             candidates.indexOfFirst { it.id == memo.id } >= MAX_ACTIVE_REMINDERS -> R.string.reminder_pending
-            app.reminderStatus.value != null -> requireNotNull(app.reminderStatus.value)
+            reminderStatus.flow.value != null -> requireNotNull(reminderStatus.flow.value)
             else -> R.string.reminder_ready
         }
         binding.contentCreateMemo.reminderStatus.setText(message)
