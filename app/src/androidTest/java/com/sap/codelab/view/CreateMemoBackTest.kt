@@ -11,6 +11,7 @@ import androidx.test.espresso.action.ViewActions.click
 import androidx.test.espresso.action.ViewActions.replaceText
 import androidx.test.espresso.assertion.ViewAssertions.matches
 import androidx.test.espresso.matcher.ViewMatchers.isDisplayed
+import androidx.test.espresso.matcher.ViewMatchers.withContentDescription
 import androidx.test.espresso.matcher.ViewMatchers.withId
 import androidx.test.espresso.matcher.ViewMatchers.withText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -29,6 +30,27 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class CreateMemoBackTest {
+    @Test fun toolbarBackLeavesEmptyDraft() {
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            onView(withContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description)).perform(click())
+            waitForDestroyed(scenario)
+        }
+    }
+
+    @Test fun toolbarBackPromptsForEditedDraft() {
+        ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
+            onView(withId(R.id.memo_title)).perform(replaceText("My draft"))
+            closeSoftKeyboard()
+            onView(withContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description)).perform(click())
+            onView(withText(R.string.discard_memo_confirmation)).check(matches(isDisplayed()))
+            onView(withText(android.R.string.cancel)).perform(click())
+            onView(withId(R.id.memo_title)).check(matches(withText("My draft")))
+            onView(withContentDescription(androidx.appcompat.R.string.abc_action_bar_up_description)).perform(click())
+            onView(withText(R.string.discard_memo_action)).perform(click())
+            waitForDestroyed(scenario)
+        }
+    }
+
     @Test fun emptyDraftAndRadiusOnlyLeaveImmediately() {
         ActivityScenario.launch(CreateMemo::class.java).use { scenario ->
             scenario.onActivity { ViewModelProvider(it)[CreateMemoViewModel::class.java].radius = 500 }
@@ -91,6 +113,8 @@ class CreateMemoBackTest {
                     model.requestSave(true)
                     assertEquals(SaveState.SAVING, model.saveState.value)
                     activity.onBackPressedDispatcher.onBackPressed()
+                    assertFalse(activity.isFinishing)
+                    activity.onSupportNavigateUp()
                     assertFalse(activity.isFinishing)
                 }
                 waitForDestroyed(scenario)

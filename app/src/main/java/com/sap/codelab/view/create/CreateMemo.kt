@@ -68,6 +68,7 @@ internal class CreateMemo : AppCompatActivity() {
         setContentView(binding.root)
         binding.root.applySystemInsets()
         setSupportActionBar(binding.toolbar)
+        supportActionBar?.setDisplayHomeAsUpEnabled(true)
         model = ViewModelProvider(this)[CreateMemoViewModel::class.java]
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -208,6 +209,11 @@ internal class CreateMemo : AppCompatActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_create_memo, menu)
+        return true
+    }
+
+    override fun onSupportNavigateUp(): Boolean {
+        onBackPressedDispatcher.onBackPressed()
         return true
     }
 

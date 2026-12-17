@@ -11,7 +11,6 @@ import com.sap.codelab.reminders.PlayServicesGeofenceGateway
 import com.sap.codelab.reminders.ReminderCapabilities
 import com.sap.codelab.reminders.ReminderNotifications
 import com.sap.codelab.reminders.ReminderPreferences
-import com.sap.codelab.reminders.ReminderReconcileWorker
 import com.sap.codelab.repository.Database
 import com.sap.codelab.repository.IMemoRepository
 import com.sap.codelab.repository.Repository
@@ -35,8 +34,7 @@ internal object AppModule {
 
     @Provides
     @Singleton
-    fun repository(database: Database, @ApplicationContext context: Context): IMemoRepository =
-        Repository(database) { ReminderReconcileWorker.enqueue(context); Unit }
+    fun repository(database: Database): IMemoRepository = Repository(database)
 
     @Provides
     @Singleton

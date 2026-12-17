@@ -7,8 +7,7 @@ import com.sap.codelab.model.Memo
  * The repository is used to retrieve data from a data source.
  */
 internal class Repository(
-    private val database: Database,
-    private val onChanged: () -> Unit
+    private val database: Database
 ) : IMemoRepository {
 
     @WorkerThread
@@ -18,7 +17,6 @@ internal class Repository(
             database.getMemoDao().findCreation(token)?.let { return it }
         }
         val id = database.getMemoDao().insert(memo)
-        onChanged()
         return id
     }
 
@@ -36,18 +34,15 @@ internal class Repository(
     @Synchronized
     override fun setCompleted(id: Long, isDone: Boolean) {
         database.getMemoDao().setCompleted(id, isDone)
-        onChanged()
     }
 
     @Synchronized
     override fun markNotified(id: Long, timestamp: Long) {
         database.getMemoDao().markNotified(id, timestamp)
-        onChanged()
     }
 
     @Synchronized
     override fun delete(id: Long) {
         database.getMemoDao().delete(id)
-        onChanged()
     }
 }

@@ -32,8 +32,8 @@ ReminderStatus (@Singleton) -> worker, Home, ViewMemo
 [`AppModule.kt`](app/src/main/java/com/sap/codelab/di/AppModule.kt) provides one instance per
 application component for the database, repository, gateway, notification publisher, preferences,
 capabilities, and manager. `ReminderStatus` is also application-scoped. The repository receives its
-database and an `onChanged` callback during construction, rather than being a globally initialized
-object. The callback enqueues reconciliation after repository mutations.
+database during construction. An application-scoped observer collects Room's memo flow and enqueues
+reconciliation when it emits.
 
 [`App.kt`](app/src/main/java/com/sap/codelab/repository/App.kt) configures WorkManager with
 `HiltWorkerFactory` and enqueues the startup reconciliation. The manifest disables WorkManager's
@@ -56,7 +56,7 @@ User saves memo
     v
 CreateMemoViewModel -> Repository -> Room database
                                        |
-                              Repository.onChanged
+                         ReminderChangeObserver
                                        |
                                        v
                            ReminderReconcileWorker
@@ -217,8 +217,8 @@ a previously notified memo can remain eligible.
 [`Repository.kt`](app/src/main/java/com/sap/codelab/repository/Repository.kt) writes the memo
 through the Room DAO, [`MemoDao.kt`](app/src/main/java/com/sap/codelab/repository/MemoDao.kt).
 
-After saving, completing, deleting, or marking a memo as notified, the repository calls
-`onChanged()`. Hilt supplies the callback when it creates the shared repository.
+Saving, completing, deleting, or marking a memo as notified invalidates Room's memo query. The
+application-scoped observer collects the query and enqueues reconciliation for its emissions.
 
 ### Application setup
 
@@ -231,13 +231,17 @@ and reminder dependencies through Hilt:
 - `ReminderPreferences`
 - `GeolocationNotificationManager`
 
-It connects the repository callback to the worker:
+The observer connects the repository's Room flow to the worker:
 
 ```text
-Repository.onChanged -> ReminderReconcileWorker.enqueue(...)
+Repository.observeAll -> ReminderChangeObserver -> ReminderReconcileWorker.enqueue(...)
 ```
 
-After a successful database change, the repository requests a **reconciliation**.
+The observer requests a **reconciliation** after Room emits the changed state. Room can combine
+rapid changes; reconciliation reads the latest database state. The initial emission also schedules
+work, in addition to the explicit startup request. The observer logs and retries SQLite and
+illegal-state failures. If the process stops before an emission is handled, startup or boot
+reconciliation provides a later recovery opportunity.
 [`App.kt`](app/src/main/java/com/sap/codelab/repository/App.kt) configures WorkManager with
 Hilt's worker factory and enqueues reconciliation at startup. `Home` and the detail screen enqueue
 it when they resume. Hilt also injects the screen ViewModels and their shared repository.
@@ -529,7 +533,7 @@ On Home, checking a memo causes
 [`HomeViewModel.kt`](app/src/main/java/com/sap/codelab/view/home/HomeViewModel.kt) to call
 `Repository.setCompleted(id, true)`.
 
-The repository updates the database and requests reconciliation. During reconciliation:
+The repository updates the database, and the observer requests reconciliation. During reconciliation:
 
 - The completed memo is no longer eligible.
 - Its known geofence is removed.
@@ -547,7 +551,7 @@ Deleting a memo from
 general pattern:
 
 ```text
-delete database row -> enqueue reconciliation
+delete database row -> observer enqueues reconciliation
                     -> remove known geofence
                     -> cancel posted notification
 ```

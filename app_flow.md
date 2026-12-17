@@ -49,8 +49,9 @@ The floating action button opens the create screen.
 [`CreateMemoViewModel`](app/src/main/java/com/sap/codelab/view/create/CreateMemoViewModel.kt)
 manage the form, map, permissions, and save state. The ViewModel uses `SavedStateHandle` to retain
 the draft and creation token across recreation and retry an interrupted save.
-Back asks before discarding entered title, text, or a selected location; a changed radius alone
-does not prompt. While a save is in progress, Back keeps the screen open until it finishes.
+System Back and the app-bar back button ask before discarding entered title, text, or a selected
+location; a changed radius alone does not prompt. While a save is in progress, both keep the screen
+open until it finishes.
 
 - Create a memo by entering its title/text and tapping the embedded map. The marker and geographic
   circle identify the selected location. The radius slider supports 10-1000 m, defaulting to 200 m.
@@ -114,8 +115,8 @@ The injected [`IMemoRepository`](app/src/main/java/com/sap/codelab/repository/IM
 exposes these operations to the ViewModels and reminder manager. Room `Flow`s update the screens
 as data changes.
 
-After save, completion, deletion, or recording a first notification, the repository requests
-background reconciliation. Startup, screen resume, permission changes, and receiver events also
+After save, completion, deletion, or recording a first notification, an application-scoped Room
+observer requests background reconciliation. Startup, screen resume, permission changes, and receiver events also
 enqueue it. WorkManager stores the requests; Play services monitors registered geofences and sends
 entry events to the receiver. The worker asks the manager to recheck the memo, update registrations,
 and post or cancel notifications as appropriate.
@@ -125,7 +126,7 @@ and post or cancel notifications as appropriate.
 [`App`](app/src/main/java/com/sap/codelab/repository/App.kt) is the `@HiltAndroidApp` application.
 [`AppModule`](app/src/main/java/com/sap/codelab/di/AppModule.kt) provides the application graph:
 
-- One Room database and `IMemoRepository`, with the repository's change callback enqueuing work.
+- One Room database and `IMemoRepository`, observed by `ReminderChangeObserver` to enqueue work.
 - One `GeofenceGateway` backed by Play services, `ReminderNotifications` backed by the Android
   notification publisher, `ReminderPreferences`, `ReminderCapabilities`, and reminder manager.
 - The IO dispatcher and a `CurrentLocationProvider` backed by Play services. The create screen obtains the location
@@ -163,8 +164,9 @@ The app uses app-owned boundaries for its main location and reminder operations:
   location-provider recovery events. It uses bounded coroutine awaiting to persist work before finishing.
 - `reminders/ReminderPreferences`: registration-attempt bookkeeping and the explicit warning opt-out.
 
-Repository mutations schedule reconciliation only after committing. Application startup and returning
-to Home/detail also reconcile; reboot forces re-registration. Registration attempts are persisted
+Room emissions after repository mutations schedule reconciliation; rapid changes may be combined, and
+process termination before observation may delay recovery until a later startup or boot. Application
+startup and returning to Home/detail also reconcile; reboot forces re-registration. Registration attempts are persisted
 before calling the provider, so interrupted operations can be retried or removed. Completion updates
 only its own database column and cannot overwrite notification-delivery state from a stale list item.
 A saved creation token deduplicates save retries within the synchronized repository; it has no index.
