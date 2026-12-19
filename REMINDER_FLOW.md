@@ -329,21 +329,22 @@ If a required capability is missing, the manager's desired set is empty. It atte
 the geofences it has recorded as registered. When capabilities are restored and reconciliation
 runs again, eligible reminders can be registered again.
 
-### `ReminderPreferences`
+### `ReminderRepository`
 
-[`ReminderPreferences.kt`](app/src/main/java/com/sap/codelab/reminders/ReminderPreferences.kt)
-persists bookkeeping in `SharedPreferences`.
+[`ReminderRepository.kt`](app/src/main/java/com/sap/codelab/repository/ReminderRepository.kt)
+persists bookkeeping in the Room `reminder_bookkeeping` table. Existing registration and
+posted-notification records are imported from SharedPreferences when the database is upgraded.
 
-For geofences, it records a signature based on:
+For geofences, it records separate fields for:
 
 ```text
 latitude, longitude, radius
 ```
 
-The manager compares the desired regions to these stored signatures:
+The manager compares the desired regions to these stored values:
 
 - A stored registration that is no longer desired is removed.
-- A desired registration that is missing or has a different signature is added.
+- A desired registration that is missing, pending, or has different values is added.
 - An unchanged registration is normally left alone.
 - With `force = true`, desired registrations are added again.
 
@@ -351,12 +352,13 @@ Before adding a geofence, it records the attempt as **pending**. After Play serv
 call, it records it as confirmed. This helps the app retry or clean up an uncertain registration
 if the process stops in the middle.
 
-These preferences are the app's **bookkeeping**, not a live query of all geofences actually held
+These records are the app's **bookkeeping**, not a live query of all geofences actually held
 by Play services.
 
-The preferences also record memo IDs before notification posting is attempted, so those
+The repository also records memo IDs before notification posting is attempted, so those
 notifications can later be cancelled when their memos are completed or deleted. An ID can remain
-recorded even when posting was unsuccessful. They also store the user's capacity-warning opt-out.
+recorded even when posting was unsuccessful. `ReminderPreferences` separately stores the user's
+capacity-warning opt-out in SharedPreferences.
 
 ## 5. Google Play services receives the geofence
 
