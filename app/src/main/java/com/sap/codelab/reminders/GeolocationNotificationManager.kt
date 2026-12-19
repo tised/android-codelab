@@ -3,6 +3,7 @@ package com.sap.codelab.reminders
 import android.util.Log
 import com.sap.codelab.model.Memo
 import com.sap.codelab.repository.IMemoRepository
+import com.sap.codelab.repository.ReminderRepository
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -15,7 +16,7 @@ internal class GeolocationNotificationManager(
     private val repository: IMemoRepository,
     private val gateway: GeofenceGateway,
     private val notifications: ReminderNotifications,
-    private val store: ReminderPreferences,
+    private val store: ReminderRepository,
     private val missingCapability: () -> Int?
 ) {
     private val mutex = Mutex()
@@ -29,7 +30,7 @@ internal class GeolocationNotificationManager(
                     synchronized(repository) {
                         val memo = repository.getMemoById(id)
                         if (memo?.isReminderEligible == true) {
-                            store.setPosted(store.posted() + id)
+                            store.rememberPosted(id)
                             if (notifications.post(memo) && memo.notifiedAt == null) {
                                 repository.markNotified(id, System.currentTimeMillis())
                             }
@@ -41,7 +42,7 @@ internal class GeolocationNotificationManager(
             val retainedNotifications = all.filter { !it.isDone }.map { it.id }.toSet()
             val removedNotifications = store.posted() - retainedNotifications
             removedNotifications.forEach(notifications::cancel)
-            store.setPosted(store.posted() - removedNotifications)
+            store.forgetPosted(removedNotifications)
 
             val desired = if (missing == null) reminderCandidates(all).take(MAX_ACTIVE_REMINDERS)
                 .map { ReminderRegion(it.id, requireNotNull(it.location), it.radiusMeters) } else emptyList()
@@ -51,7 +52,7 @@ internal class GeolocationNotificationManager(
             gateway.remove(obsolete)
             store.forget(obsolete)
             val additions = desired.filter {
-                force || known[it.id] != ReminderPreferences.signature(it)
+                force || known[it.id]?.matches(it) != true
             }
             // A process can die between the provider call and its acknowledgement.
             // Persist attempted IDs first so a later reconcile can also remove uncertain registrations.

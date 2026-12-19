@@ -2,12 +2,16 @@ package com.sap.codelab.reminders
 
 import android.app.Application
 import android.content.Context
+import androidx.room.Room
 import com.sap.codelab.FakeMemoRepository
 import com.sap.codelab.model.Memo
+import com.sap.codelab.repository.Database
+import com.sap.codelab.repository.ReminderRepository
 import com.sap.codelab.testMemo
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,7 +23,8 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [33])
 class GeolocationNotificationManagerTest {
     private lateinit var context: Context
-    private lateinit var store: ReminderPreferences
+    private lateinit var database: Database
+    private lateinit var store: ReminderRepository
     private lateinit var repository: FakeMemoRepository
     private lateinit var gateway: FakeGateway
     private lateinit var notifications: FakeNotifications
@@ -27,12 +32,13 @@ class GeolocationNotificationManagerTest {
 
     @Before fun setup() {
         context = RuntimeEnvironment.getApplication()
-        context.getSharedPreferences("geofence_registrations", 0).edit().clear().commit()
-        store = ReminderPreferences(context)
+        database = Room.inMemoryDatabaseBuilder(context, Database::class.java).allowMainThreadQueries().build()
+        store = ReminderRepository(database)
         repository = FakeMemoRepository()
         gateway = FakeGateway()
         notifications = FakeNotifications()
     }
+    @After fun cleanup() { database.close() }
     private fun manager() = GeolocationNotificationManager(repository, gateway, notifications, store) { missing }
 
     @Test fun capacityIsOldestFirstAndPromotesAfterCompletion() = runTest {
@@ -54,7 +60,7 @@ class GeolocationNotificationManagerTest {
 
     @Test fun previouslyDeliveredReminderIsReactivatedAndAlertsAgain() = runTest {
         repository.rows[1] = testMemo().copy(notifiedAt = 123)
-        store.setPosted(setOf(1))
+        store.rememberPosted(1)
         manager().reconcile()
         assertTrue(1L in gateway.active)
         assertEquals(listOf(1L), gateway.added)
@@ -101,6 +107,17 @@ class GeolocationNotificationManagerTest {
         manager.reconcile(force = true)
         assertEquals(2, gateway.added.size)
         assertEquals(200, gateway.active[1]?.radiusMeters)
+    }
+
+    @Test fun changedRegionIsRegisteredAgain() = runTest {
+        repository.rows[1] = testMemo()
+        val manager = manager()
+        manager.reconcile()
+        repository.rows[1] = requireNotNull(repository.rows[1]).copy(radiusMeters = 300)
+        manager.reconcile()
+        assertEquals(listOf(1L, 1L), gateway.added)
+        assertEquals(300, gateway.active[1]?.radiusMeters)
+        assertTrue(requireNotNull(store.registrations()[1]).confirmed)
     }
 
     @Test fun deletedAndCompletedRowsIgnoreStaleEventsAndCancelNotifications() = runTest {
@@ -150,10 +167,10 @@ class GeolocationNotificationManagerTest {
             manager().reconcile()
             fail("Expected registration failure")
         } catch (_: GeofenceFailure) { }
-        assertTrue(requireNotNull(store.registrations()[1]).startsWith("pending:"))
+        assertFalse(requireNotNull(store.registrations()[1]).confirmed)
         gateway.failAdd = false
         manager().reconcile()
-        assertFalse(requireNotNull(store.registrations()[1]).startsWith("pending:"))
+        assertTrue(requireNotNull(store.registrations()[1]).confirmed)
         // Simulate process death after attempting registration but before confirming it.
         store.remember(requireNotNull(gateway.active[1]), confirmed = false)
         repository.delete(1)

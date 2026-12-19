@@ -162,7 +162,8 @@ The app uses app-owned boundaries for its main location and reminder operations:
   backoff retries. It does not poll device location.
 - `reminders/GeofenceTransitionReceiver`: one receiver for arrival, reboot, package replacement, and
   location-provider recovery events. It uses bounded coroutine awaiting to persist work before finishing.
-- `reminders/ReminderPreferences`: registration-attempt bookkeeping and the explicit warning opt-out.
+- `repository/ReminderRepository`: registration-attempt and posted-notification bookkeeping in Room.
+- `reminders/ReminderPreferences`: the explicit warning opt-out.
 
 Room emissions after repository mutations schedule reconciliation; rapid changes may be combined, and
 process termination before observation may delay recovery until a later startup or boot. Application

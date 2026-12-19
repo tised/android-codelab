@@ -32,11 +32,11 @@ class ReminderDatabaseTest {
             close()
         }
         Room.databaseBuilder(context, Database::class.java, TEST_DATABASE)
-            .addMigrations(Database.MIGRATION_1_2).build().let { database ->
+            .addMigrations(Database.MIGRATION_1_2, Database.migration2To3(context)).build().let { database ->
             try {
                 val dao = database.getMemoDao()
                 val legacy = requireNotNull(dao.getMemoById(1))
-                assertEquals(2, database.openHelper.writableDatabase.version)
+                assertEquals(3, database.openHelper.writableDatabase.version)
                 database.openHelper.writableDatabase.query(
                     "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'memo'"
                 ).use { cursor -> assertFalse(cursor.moveToFirst()) }
