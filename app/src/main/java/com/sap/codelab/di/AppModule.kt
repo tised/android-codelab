@@ -14,6 +14,7 @@ import com.sap.codelab.reminders.ReminderPreferences
 import com.sap.codelab.repository.Database
 import com.sap.codelab.repository.IMemoRepository
 import com.sap.codelab.repository.Repository
+import com.sap.codelab.repository.ReminderRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -30,11 +31,15 @@ internal object AppModule {
     @Singleton
     fun database(@ApplicationContext context: Context): Database =
         Room.databaseBuilder(context, Database::class.java, "codelab")
-            .addMigrations(Database.MIGRATION_1_2).build()
+            .addMigrations(Database.MIGRATION_1_2, Database.migration2To3(context)).build()
 
     @Provides
     @Singleton
     fun repository(database: Database): IMemoRepository = Repository(database)
+
+    @Provides
+    @Singleton
+    fun reminderRepository(database: Database): ReminderRepository = ReminderRepository(database)
 
     @Provides
     @Singleton
@@ -60,9 +65,9 @@ internal object AppModule {
         repository: IMemoRepository,
         gateway: GeofenceGateway,
         notifications: ReminderNotifications,
-        preferences: ReminderPreferences,
+        store: ReminderRepository,
         capabilities: ReminderCapabilities
-    ) = GeolocationNotificationManager(repository, gateway, notifications, preferences, capabilities::missingReason)
+    ) = GeolocationNotificationManager(repository, gateway, notifications, store, capabilities::missingReason)
 
     @Provides
     fun ioDispatcher(): CoroutineDispatcher = Dispatchers.IO
